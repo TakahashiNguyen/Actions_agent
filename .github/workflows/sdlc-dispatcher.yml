@@ -130,6 +130,10 @@ jobs:
         solution: [sol-1, sol-2, sol-3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+        # Lưu ý: tên package trên npm có thể cần điều chỉnh (ví dụ @anthropic/claude-code hoặc claude-code)
+        # tùy theo phiên bản phân phối thực tế. Kiểm tra lại trước khi chạy trên repo thật.
       - name: Read max_parallel from config
         id: cfg
         run: |
