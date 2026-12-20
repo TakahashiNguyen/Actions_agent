@@ -12,6 +12,12 @@
 			"moby": false
 		}
 	},
+	"mounts": [
+		"source=${localEnv:USERPROFILE}/.claude,target=/home/.claude,type=bind,consistency=cached"
+	],
+	"containerEnv": {
+		"CLAUDE_CONFIG_DIR": "/home/.claude"
+	},
 	"customizations": {
 		"vscode": {
 			"extensions": [
