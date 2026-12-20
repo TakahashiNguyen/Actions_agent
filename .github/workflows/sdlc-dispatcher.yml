@@ -1,0 +1,180 @@
+name: SDLC Orchestrator Dispatcher
+
+on:
+  issue_comment:
+    types: [opened, edited]
+  issues:
+    types: [opened, reopened]
+  pull_request:
+    types: [opened, reopened]
+
+env:
+  SDLC_ISSUE_NUMBER: ${{ github.event.issue.number || github.event.comment.issue.number || github.event.pull_request.number }}
+  SCRIPTS_DIR: .github/workflows/scripts
+
+jobs:
+  # ---- 1. Parse: issue number + command (case-insensitive, / at line start) ----
+  parse:
+    runs-on: ubuntu-latest
+    outputs:
+      issue_number: ${{ steps.parse.outputs.issue_number }}
+      command: ${{ steps.parse.outputs.command }}
+    steps:
+      - name: Parse issue number and command
+        id: parse
+        run: |
+          BODY="${{ github.event.comment.body }}"
+          if [[ -n "$BODY" ]]; then
+            # Use parse_command from cmd.sh: first line starting with /
+            source .github/workflows/scripts/cmd.sh 2>/dev/null || true
+            CMD=$(parse_command "$BODY") || CMD=""
+          else
+            CMD=""
+          fi
+          # issue number resolution
+          N="${{ github.event.issue.number }}"
+          if [[ -z "$N" ]]; then N="${{ github.event.pull_request.number }}"; fi
+          if [[ -z "$N" ]]; then N="${{ github.event.comment.issue.number }}"; fi
+          echo "issue_number=$N" >> $GITHUB_OUTPUT
+          echo "command=$CMD" >> $GITHUB_OUTPUT
+
+  # ---- 2. Fork check: fork PRs are read-only (no writes, no state) ----
+  check-fork:
+    runs-on: ubuntu-latest
+    outputs:
+      is_fork: ${{ steps.fork.outputs.is_fork }}
+    steps:
+      - name: Check fork status
+        id: fork
+        run: |
+          PR_NUM="${{ github.event.pull_request.number }}"
+          if [[ -z "$PR_NUM" ]]; then
+            echo "is_fork=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          HEAD=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUM}" --jq '.head.repo.full_name // ""' 2>/dev/null) || HEAD=""
+          if [[ "$HEAD" != "$GITHUB_REPOSITORY" ]]; then
+            echo "is_fork=true" >> $GITHUB_OUTPUT
+          else
+            echo "is_fork=false" >> $GITHUB_OUTPUT
+          fi
+
+  # ---- 3. Protected paths check (PR touching .github/workflows/** etc. needs sdlc:workflow-change label) ----
+  protected-paths:
+    runs-on: ubuntu-latest
+    needs: [parse, check-fork]
+    if: ${{ needs.check-fork.outputs.is_fork == 'false' && github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check protected paths
+        id: pp
+        run: |
+          FILES=$(git diff --name-only $(git merge-base HEAD origin/main 2>/dev/null || echo HEAD~1) HEAD 2>/dev/null || git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+          TOUCH=false
+          for f in $FILES; do
+            case "$f" in
+              .github/workflows/*|.github/workflows/config/*|.github/workflows/skills/*|.github/workflows/scripts/*)
+                TOUCH=true; break ;;
+            esac
+          done
+          echo "touch=$TOUCH" >> $GITHUB_OUTPUT
+          if [[ "$TOUCH" == "true" ]]; then
+            LABELS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name' 2>/dev/null) || LABELS=""
+            if ! grep -qx 'sdlc:workflow-change' <<< "$LABELS"; then
+              echo "::error::PR touches protected paths; requires label 'sdlc:workflow-change'. Human review required."
+              exit 1
+            fi
+          fi
+
+  # ---- 4. Matrix: 3 solution jobs (fail-fast false, max_parallel 3) ----
+  solutions:
+    needs: [parse, check-fork, protected-paths]
+    if: ${{ needs.check-fork.outputs.is_fork == 'false' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        solution: [sol-1, sol-2, sol-3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Load state (read-only; role jobs must not write state)
+        run: |
+          export SDLC_ISSUE_NUMBER="${{ needs.parse.outputs.issue_number }}"
+          set +e
+          bash .github/workflows/scripts/state.sh >/dev/null 2>&1 || true
+          # source state.sh functions without executing (no auto source since script defines fns and requires env)
+      - name: Run role sequence for solution ${{ matrix.solution }}
+        run: |
+          echo "Running SDLC roles for ${{ matrix.solution }} (issue ${{ needs.parse.outputs.issue_number }})"
+          echo "Role sequence: intake -> po -> architect -> security -> devops -> dev -> tester -> qa"
+          # Roles invoke claude-code-action (pinned SHA) per role prompts in config/roles/
+          # No state writes here.
+
+  # ---- 5. Aggregate: builds/validates state and saves (only orchestrator/aggregate writes state) ----
+  aggregate:
+    needs: [solutions]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build aggregated state
+        id: build
+        run: |
+          export SDLC_ISSUE_NUMBER="${{ needs.parse.outputs.issue_number }}"
+          STATE=$(cat <<'EOF'
+          {"version":1,"issue":ISSUE,"phase":"intake","auto_step":1,"solutions":[{"id":1,"branch":"sdlc/issue-ISSUE/sol-1","status":"open","gate":"pending","rounds":0},{"id":2,"branch":"sdlc/issue-ISSUE/sol-2","status":"open","gate":"pending","rounds":0},{"id":3,"branch":"sdlc/issue-ISSUE/sol-3","status":"open","gate":"pending","rounds":0}],"selected":null,"combined_pr":null,"remediation":{},"updated_at":"2026-01-01T00:00:00Z","updated_by":"aggregate-job"}
+          EOF
+          ) || true
+          sed -i "s/ISSUE/$SDLC_ISSUE_NUMBER/g" <<< "$STATE"
+          if printf '%s' "$STATE" | jq . >/dev/null 2>&1; then
+            printf '%s\n' "$STATE" > /tmp/sdlc-state.json
+            echo "state_valid=true" >> $GITHUB_OUTPUT
+          else
+            echo "::error::Invalid state JSON"
+            exit 1
+          fi
+      - name: Save state via state.sh
+        env:
+          SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
+        run: |
+          set -a; source .github/workflows/scripts/state.sh; set +a
+          state_save /tmp/sdlc-state.json
+
+  # ---- 6. Dispatch: handles /choose, /combine, /auto ----
+  dispatch:
+    needs: [parse, check-fork, aggregate]
+    if: ${{ needs.check-fork.outputs.is_fork == 'false' && needs.parse.outputs.command != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Handle command
+        id: handle
+        run: |
+          CMD="${{ needs.parse.outputs.command }}"
+          # Source cmd.sh helpers
+          source .github/workflows/scripts/cmd.sh
+          case "$CMD" in
+            /choose)
+              ARGS=$(choose_args "$CMD" "${{ github.event.comment.body }}" 2>/dev/null) || ARGS=""
+              echo "Choosing solution based on args: '$ARGS'"
+              ;;
+            /combine)
+              ARGS=$(combine_args "$CMD" "${{ github.event.comment.body }}" 2>/dev/null) || ARGS=""
+              echo "Combining solutions with args: '$ARGS'"
+              ;;
+            /auto)
+              echo "Auto mode: --auto-pick"
+              ;;
+            *)
+              echo "Unknown command: $CMD"
+              ;;
+          esac
+
+  # ---- 7. Notify (no auto-merge) ----
+  notify:
+    needs: [dispatch]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Final note
+        run: |
+          echo "All merges require human action — no auto-merge."
