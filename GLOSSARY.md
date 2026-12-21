@@ -31,7 +31,7 @@ Thuật ngữ dùng xuyên suốt luồng SDLC tự động. Tên lệnh, branch
 
 - **SDLC config** — file `.github/workflows/config/sdlc.config.yml`, chỉ cấu hình role, model, max turns, timeout, max parallel, remediation rounds, ngôn ngữ. Tuyệt đối không chứa lệnh build, lint, test; agent không sửa file này để chạy build/lint/test.
 - **CI config** — file `.github/workflows/ci.yml` do /devops tạo hoặc cập nhật (build, lint, test, e2e/security nếu có). Tách biệt hoàn toàn với SDLC config.
-- **Protected paths** — `.github/workflows/**`, `.github/workflows/config/sdlc.config.yml` và thư mục `config/`, `skills/`, `scripts/` của agent. Chỉ /devops (token riêng) được sửa `ci.yml`; mọi PR chạm Protected paths gắn label `sdlc:workflow-change` và người dùng duyệt kỹ trước khi merge.
+- **Protected paths** — `.github/workflows/**` (kể cả `workflow-src/`), `sdlc.config.yml` và thư mục `config/`, `skills/` của agent. Chỉ /devops (token riêng) được sửa `ci.yml`; mọi PR chạm Protected paths gắn label `sdlc:workflow-change` và người dùng duyệt kỹ trước khi merge.
 - **Gateway** — endpoint custom provider tương thích chuẩn Anthropic Messages API (`/v1/messages`), nhận model `auto`. Cấu hình qua Secrets/Variables (base URL, auth token), không hardcode model cố định.
 - **Retry backoff** — cơ chế retry có giới hạn + exponential backoff cho lỗi HTTP 429/5xx khi gọi provider; log an toàn không lộ URL/key.
 - **Prompt injection** — nội dung issue, comment và PR là dữ liệu không tin cậy; system prompt và skill của role tách biệt với đầu vào.
@@ -46,4 +46,4 @@ Thuật ngữ dùng xuyên suốt luồng SDLC tự động. Tên lệnh, branch
 - **Dispatcher** — `.github/workflows/sdlc-dispatcher.yml`: workflow điều phối chính.
 - **Roles** — `.github/workflows/config/roles/*.md`: `intake.md`, `po.md`, `architect.md`, `security.md`, `devops.md`, `dev.md`, `tester.md`, `qa.md`, `auto.md`.
 - **Skills** — `.github/workflows/skills/*.md`: skill hỗ trợ, nạp riêng theo role để tiết kiệm token.
-- **Scripts** — `.github/workflows/scripts/`: loader prompt/skill, parse lệnh/quyền, validate & cập nhật state comment, retry/backoff.
+- **Workflow source (TypeScript)** — `.github/workflow-src/`: project TS (OOP chặt, 1 class/file, Zod) chứa toàn bộ logic: parse/validate lệnh, state comment, invoke Claude (qua `@anthropic-ai/sdk`), setup skill/plugin, retry. Job `build` compile (tsc → `dist`) rồi đóng gói artifact `sdlc-dist`; các job khác chạy `node .github/workflow-src/dist/cli.js <command>`. Không dùng `child_process`.

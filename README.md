@@ -31,9 +31,26 @@ File `.github/workflows/config/sdlc.config.yml` **CHỈ** chứa cấu hình ch�
 
 **Tuyệt đối KHÔNG** chứa lệnh `build`, `lint`, `test` của dự án. Agent không được sửa file này để chạy build/lint/test. CI nằm trong `.github/workflows/ci.yml` (tách riêng, do /devops quản lý).
 
+## Kiến trúc (TypeScript, không child_process)
+
+Toàn bộ logic nghiệp vụ (parse/validate lệnh, state comment, invoke Claude, setup
+skill/plugin) nằm trong project TypeScript `.github/workflow-src` (OOP chặt, mỗi
+class 1 file, Zod validate). Workflow **không** còn dùng script bash:
+
+- Job `build` chạy `npm ci` → `npm run check` (tsc) → `npm run lint` (eslint) →
+  `npm run build` (tsc → `dist`), rồi upload artifact `sdlc-dist` (dist +
+  node_modules runtime).
+- Các job khác download artifact và gọi `node .github/workflow-src/dist/cli.js
+  <command>` (parse, state-load, state-save, aggregate, run-role, po, …).
+- Claude được gọi qua `@anthropic-ai/sdk` (Anthropic Messages API in-process)
+  và GitHub qua `@octokit/rest` — **không** dùng `child_process`, không spawn
+  CLI.
+
 ## Cài skill và plugin cho Claude (theo role)
 
-Mỗi role SDLC được invoke qua `claude-invoke.sh`. Trước khi gọi `claude`, workflow sẽ chạy `claude-setup.sh` để cài plugin và kiểm tra skill được khai báo trong `sdlc.config.yml`.
+Mỗi role SDLC được invoke qua `dist/cli.js run-role --role <r> --input "..."`.
+Trước khi gọi Claude, orchestrator setup role để kiểm tra skill và (nếu có)
+cài plugin được khai báo trong `sdlc.config.yml`.
 
 ### Cấu hình trong `sdlc.config.yml`
 
@@ -92,7 +109,14 @@ Giá trị chấp nhận: `mcp@<tên>`, `skill@<tên>`, `owner/repo`, URL git/ht
    skill@demo:abc123...,mcp@context7:def456...
    ```
 
-4. Workflow sẽ tự động truyền `--accept-command` khi cài (`claude plugin install --yes --accept-command ...`).
+4. Workflow đọc `SDLC_PLUGIN_ACCEPT_COMMAND` để biết mã accept-command.
+
+> **Lưu ý:** logic nghiệp vụ chạy bằng TypeScript **không dùng `child_process`**,
+> nên **không thể** tự động chạy `claude plugin install` từ trong Actions.
+> Plugin marketplace phải được cài thủ công (chạy `claude plugin install` trên
+> runner bằng action riêng), hoặc bỏ trống block `plugins.<role>` / dùng
+> `SDLC_SKIP_PLUGIN_INSTALL=1`. Skill local (file `.md` trong
+> `.github/workflows/skills/`) vẫn được kiểm tra và nạp bình thường.
 
 ### Secrets / Variables cần khai báo trên GitHub
 
