@@ -372,8 +372,6 @@ jobs:
                       updated_at: $updated_at,
                       updated_by: $updated_by
                     }' > /tmp/state.json
-              source "${SCRIPTS_DIR}/state.sh"
-              state_save /tmp/state.json
 
               # Gọi Claude role PO để phân tích yêu cầu sản phẩm
               INPUT="Issue #${ISSUE}: ${{ github.event.comment.body || '' }}"
@@ -382,8 +380,18 @@ jobs:
                 exit 1
               fi
 
-              # Grilling người dùng: post comment hỏi chi tiết
-              echo "$OUTPUT" | gh issue comment ${{ env.ISSUE }} --body -
+              # Gộp phản hồi grilling + marker state vào 1 comment duy nhất.
+              # Nếu đã có comment state (từ job trước), PATCH comment đó;
+              # không thì tạo comment mới. Tránh tạo 2 comment riêng biệt.
+              source "${SCRIPTS_DIR}/state.sh"
+              CID=$(state_comment_id | tr -d '\r\n')
+              STATE_JSON=$(jq -c . /tmp/state.json)
+              printf '%s\n\n<!-- sdlc-state:%s-->\n' "$OUTPUT" "$STATE_JSON" > /tmp/comment-body.txt
+              if [[ -n "$CID" ]]; then
+                gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${CID}" -f body=@/tmp/comment-body.txt >/dev/null
+              else
+                gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUM}/comments" -f body=@/tmp/comment-body.txt >/dev/null
+              fi
               ;;
             /architect)
               echo "Bắt đầu pha Architect: thiết kế kiến trúc cho issue ${ISSUE}."
