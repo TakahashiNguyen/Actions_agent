@@ -35,7 +35,7 @@ state_comment_id() {
 # Trả về 0 nếu hợp lệ, 1 nếu thiếu/trường sai kiểu.
 _state_schema_valid() {
   local json="$1"
-  jq -e '
+  printf '%s' "$json" | jq -e '
     (.version | type == "number") and
     (.issue | type == "number") and
     (.phase | type == "string") and
