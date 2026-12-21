@@ -176,6 +176,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Run intake role
         env:
           SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
@@ -213,6 +218,11 @@ jobs:
       # Nếu provider bị rate limit 429, hạ trực tiếp số này xuống 1 hoặc 2.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Read max_parallel from config
         id: cfg
@@ -347,6 +357,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+
+      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Handle command
         id: handle
