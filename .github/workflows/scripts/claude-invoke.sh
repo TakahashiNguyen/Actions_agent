@@ -61,11 +61,16 @@ _load_context() {
     context+=$(cat "$role_file")
   fi
 
-  # Nạp skill chung (conventions + state contract) nếu tồn tại.
-  for skill in "${SKILLS_DIR}"/*.md; do
-    [[ -f "$skill" ]] || continue
-    context+=$'\n'"--- SKILL: $(basename "$skill") ---"$'\n'
-    context+=$(cat "$skill")
+  # Nạp skill theo từng role (đọc skills.<role> từ config, mỗi giá trị là tên file .md).
+  local skill_list=""
+  skill_list=$(grep -E "^  ${role}:" "$CONFIG_FILE" 2>/dev/null \
+    | sed -E 's/^[[:space:]]*[^:]+:[[:space:]]*//; s/^"//; s/"$//; s/^[[:space:]]*//; s/[[:space:]]*$//' || true)
+  skill_list=$(printf '%s' "$skill_list" | tr -d '\r')
+  for skill in $skill_list; do
+    local skill_file="${SKILLS_DIR}/${skill}.md"
+    [[ -f "$skill_file" ]] || continue
+    context+=$'\n'"--- SKILL: $(basename "$skill_file") ---"$'\n'
+    context+=$(cat "$skill_file")
   done
 
   printf '%s\n' "$context"
