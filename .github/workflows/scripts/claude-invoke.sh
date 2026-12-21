@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Gọi Claude Code CLI cho một role SDLC cụ thể.
 # Trước khi gọi CLI: nạp prompt từ .github/workflows/config/roles/<role>.md
-# và skill từ .github/workflows/skills/*.md vào ngực canh.
+# và skill từ .github/workflows/skills/<role>/*.md (theo skills.<role> trong config)
+# vào ngực canh. Cài plugin qua claude-setup.sh trước khi invoke CLI.
 # Model mặc định là "auto" (duyên truyền nguyên giá trị, không hardcode model Anthropic).
 # Có thể override model theo role qua sdlc.config.yml (models_override).
 # Đọc ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (hoặc ANTHROPIC_API_KEY) từ env (Secrets/Variables).
@@ -92,9 +93,9 @@ invoke_claude() {
   local context
   context=$(_load_context "$role")
 
-  # Cài plugin Claude Code của role (nếu có) trước khi invoke CLI.
+  # Cài plugin và kiểm tra skill của role (nếu có) trước khi invoke CLI.
   # Đọc SDLC_PLUGIN_ACCEPT_COMMAND từ env (đã được workflow export nếu cần).
-  bash "${SCRIPTS_DIR}/plugin-install.sh" "$role"
+  bash "${SCRIPTS_DIR}/claude-setup.sh" "$role"
 
   # Xác thực: ưu tiên ANTHROPIC_AUTH_TOKEN, sau đó ANTHROPIC_API_KEY.
   local auth_header=""

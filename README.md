@@ -33,31 +33,70 @@ File `.github/workflows/config/sdlc.config.yml` **CHỈ** chứa cấu hình ch�
 
 ## Cài skill và plugin cho Claude (theo role)
 
-Mỗi role SDLC được invoke qua `claude-invoke.sh`. Trước khi gọi `claude`, workflow sẽ chạy `plugin-install.sh` để cài các plugin được khai báo trong `plugins.<role>` của `sdlc.config.yml`.
+Mỗi role SDLC được invoke qua `claude-invoke.sh`. Trước khi gọi `claude`, workflow sẽ chạy `claude-setup.sh` để cài plugin và kiểm tra skill được khai báo trong `sdlc.config.yml`.
+
+### Cấu hình trong `sdlc.config.yml`
+
+```yaml
+# Plugin cài trước khi invoke claude cho từng role.
+# Giá trị là chuỗi plugin cách bằng khoảng trắng (mcp@<tên>, skill@<tên>,
+# owner/repo, URL git/https…).
+plugins:
+  dev: "mcp@context7 skill@demo"
+  tester: "skill@demo"
+
+# Skill nạp vào ngực canh trước khi invoke claude cho từng role.
+# Giá trị là tên file .md (không cần phần mở rộng) cách bằng khoảng trắng.
+# File skill phải nằm trong .github/workflows/skills/.
+skills:
+  dev: "sdlc-conventions state-contract"
+  tester: "sdlc-conventions"
+```
+
+- Chỉ role được liệt kê trong block mới được cài plugin / nạp skill.
+- Role không có trong block sẽ không cài plugin nào và không nạp skill nào.
+- Plugin được cài với `--yes` (phù hợp GitHub Actions không có TTY).
+
+### Skill
+
+Có 2 cách dùng skill:
+
+**A) Skill local (khuyên dùng):** Tạo file `.md` trong `.github/workflows/skills/` (ví dụ `my-skill.md`), rồi liệt kê tên file vào `skills.<role>`. Skill sẽ được nạp vào ngực canh mỗi lần invoke role đó.
+
+**B) Skill từ marketplace:** Nếu skill được đóng gói dưới dạng plugin marketplace (ví dụ `skill@<tên>`), hãy cài qua block `plugins.<role>` (xem mục Plugin dưới đây), hoặc tải file `.md` về thư mục `skills/` rồi liệt kê như skill local.
 
 ### Plugin
-Trong `.github/workflows/config/sdlc.config.yml`, thêm block:
+
+Trong `sdlc.config.yml`, thêm tên plugin vào `plugins.<role>`:
 
 ```yaml
 plugins:
   dev: "mcp@context7 skill@demo"
-  tester: "skill@demo"
 ```
 
-- Giá trị là chuỗi các plugin cách bằng khoảng trắng (`mcp@<tên>` hoặc `skill@<tên>`).
-- Chỉ role liệt kê mới được cài plugin; role không có trong block sẽ không cài gì.
-- Plugin được cài với `--yes` (phù hợp môi trường GitHub Actions không có TTY).
+Giá trị chấp nhận: `mcp@<tên>`, `skill@<tên>`, `owner/repo`, URL git/https, hoặc đường dẫn local.
 
-Nếu một plugin khai báo lệnh chạy từ marketplace (command-source), cần xác nhận mã sha256 của lệnh đó. Gán biến `SDLC_PLUGIN_ACCEPT_COMMAND` (xem §Secrets/Variables) dưới dạng `plugin:sha256` cách bằng dấu phẩy, ví dụ:
+**Plugin từ marketplace GitHub** (ví dụ `https://github.com/mrgoonie/claudekit-skills`):
+1. Thêm tên plugin (hoặc URL marketplace) vào `plugins.<role>` trong `sdlc.config.yml`.
+2. Nếu plugin yêu cầu xác nhận lệnh (command-source), hãy lấy mã `sha256` trên máy local:
 
-```
-mcp@context7:abc123...,skill@demo:def456...
-```
+   ```bash
+   claude plugin install --json --marketplace https://github.com/mrgoonie/claudekit-skills <tên-plugin>
+   ```
 
-### Skill
-Skill được nạp tự động từ `.github/workflows/skills/*.md` vào ngực canh mỗi lần invoke (xem `_load_context` trong `claude-invoke.sh`). Không cần cài thêm: thêm file `.md` mới vào thư mục `skills/` là skill sẽ được nạp cho tất cả role.
+   Lưu giá trị `shownCommand.sha256` từ output.
 
-## Secrets / Variables cần khai báo trên GitHub
+3. Thêm vào GitHub Secret `SDLC_PLUGIN_ACCEPT_COMMAND` (xem dưới) dưới dạng `plugin:sha256`, cách nhau bằng dấu phẩy, ví dụ:
+
+   ```
+   skill@demo:abc123...,mcp@context7:def456...
+   ```
+
+4. Workflow sẽ tự động truyền `--accept-command` khi cài (`claude plugin install --yes --accept-command ...`).
+
+### Secrets / Variables cần khai báo trên GitHub
+
+Truy cập Settings → Secrets and variables → Actions (không in giá trị ra log):
 
 Truy cập Settings → Secrets and variables → Actions (không in giá trị ra log):
 
