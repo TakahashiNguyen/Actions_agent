@@ -164,7 +164,7 @@ invoke_claude() {
   source "$SCRIPTS_DIR/retry.sh"
   local attempt_cmd
   attempt_cmd=()
-  attempt_cmd+=(claude "${claude_args[@]} --dangerously-skip-permissions")
+  attempt_cmd+=(claude  --dangerously-skip-permissions "${claude_args[@]}")
   # Truyền prompt qua stdin để tránh lỗi trong process list.
   printf '%s' "$full_prompt" | with_retry 3 5 "${attempt_cmd[@]}" < <(printf '%s' "$full_prompt")
 }
