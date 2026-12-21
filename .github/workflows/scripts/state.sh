@@ -31,6 +31,32 @@ state_comment_id() {
   printf '%s\n' "$id"
 }
 
+# Kiểm tra schema tối thiểu của state JSON (theo state-contract.md).
+# Trả về 0 nếu hợp lệ, 1 nếu thiếu/trường sai kiểu.
+_state_schema_valid() {
+  local json="$1"
+  jq -e '
+    (.version | type == "number") and
+    (.issue | type == "number") and
+    (.phase | type == "string") and
+    (.auto_step | type == "number") and
+    (.solutions | type == "array") and
+    (.selected | (type == "number") or (. == null)) and
+    (.combined_pr | (type == "number") or (. == null)) and
+    (.remediation | type == "object") and
+    (.updated_at | type == "string") and
+    (.updated_by | type == "string") and
+    (all(.solutions[]; (
+      (.id | type == "number") and
+      (.branch | type == "string") and
+      (.pr | type == "number") and
+      (.status | type == "string") and
+      (.gate | type == "string") and
+      (.rounds | type == "number")
+    )))
+  ' >/dev/null 2>&1
+}
+
 # Trích JSON từ dòng marker trong body; rc 1 nếu không có marker.
 _state_json_from_body() {
   local line s
@@ -66,6 +92,12 @@ state_load() {
   fi
   if ! printf '%s' "$state" | jq . >/dev/null 2>&1; then
     # Fallback: JSON hỏng -> đọc từ labels + PR.
+    state_fallback
+    return $?
+  fi
+  # Validate JSON schema (Q11): nếu schema không hợp lệ, coi như hỏng -> fallback.
+  if ! _state_schema_valid "$state"; then
+    printf 'Warning: state JSON không khớp schema SDLC, dùng fallback labels + PR\n' >&2
     state_fallback
     return $?
   fi
@@ -110,6 +142,11 @@ state_save() {
   fi
   if ! json=$(printf '%s' "$input" | jq -c . 2>/dev/null); then
     printf 'Error: JSON không hợp lệ, từ chối ghi state\n' >&2
+    exit 1
+  fi
+  # Validate schema trước khi ghi (Q11).
+  if ! _state_schema_valid "$json"; then
+    printf 'Error: state JSON không khớp schema SDLC, từ chối ghi\n' >&2
     exit 1
   fi
   if ! comments=$(_state_comments); then
