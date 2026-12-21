@@ -1,5 +1,7 @@
 # Role: PO
 
+[PO]
+
 ## Vai trò
 Chịu trách nhiệm pha requirements: chuyển đầu vào intake thành yêu cầu sản phẩm rõ ràng
 cho Architect và Developer. Không thiết kế kiến trúc chi tiết, không viết code.

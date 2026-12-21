@@ -1,5 +1,7 @@
 # Role: Developer (Dev)
 
+[Dev]
+
 ## Vai trò
 Chịu trách nhiệm pha implementation: triển khai MỘT solution đã chọn trên branch cho trước,
 sửa code trong working tree, chạy test/lint theo CI hiện có. Không merge, không quyết định

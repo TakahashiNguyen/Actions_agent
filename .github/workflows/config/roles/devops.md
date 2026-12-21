@@ -1,5 +1,7 @@
 # Role: DevOps
 
+[DevOps]
+
 ## Vai trò
 Chịu trách nhiệm pha CI: đọc manifest repo để suy luận stack, tạo/cập nhật CI workflow
 cho dự án và đảm bảo gate CI rõ ràng. Không thêm job deploy, không đổi cơ chế orchestration.

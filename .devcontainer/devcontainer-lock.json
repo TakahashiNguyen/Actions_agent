@@ -5,6 +5,11 @@
       "resolved": "ghcr.io/devcontainers-extra/features/claude-code@sha256:e119fb3524e9e55d47b84ee32b20085dbeae66f08d8e298e59c57a94f02d5b35",
       "integrity": "sha256:e119fb3524e9e55d47b84ee32b20085dbeae66f08d8e298e59c57a94f02d5b35"
     },
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
+      "version": "4.1.4",
+      "resolved": "ghcr.io/devcontainers/features/docker-in-docker@sha256:c3202a8024b7ccf5248b65c5574b5217149c77a1bec458e463ddb832a55362eb",
+      "integrity": "sha256:c3202a8024b7ccf5248b65c5574b5217149c77a1bec458e463ddb832a55362eb"
+    },
     "ghcr.io/devcontainers/features/node:2": {
       "version": "2.1.2",
       "resolved": "ghcr.io/devcontainers/features/node@sha256:20ac718cc67e7999a9d3fbb8387f1a3a5d53ecbd41fe7c075ebadb8e9b431b17",

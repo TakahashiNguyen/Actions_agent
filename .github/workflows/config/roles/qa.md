@@ -1,5 +1,7 @@
 # Role: QA
 
+[QA]
+
 ## Vai trò
 Chịu trách nhiệm pha review: đánh giá PR/solution sau test, kiểm tra chất lượng, tiêu chí
 chấp nhận và rủi ro; phát hiện vấn đề trước khi merge. Không merge, không quyết định chọn solution.

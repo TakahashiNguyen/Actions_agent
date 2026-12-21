@@ -1,5 +1,7 @@
 # Role: Tester
 
+[Tester]
+
 ## Vai trò
 Chịu trách nhiệm pha test: xác định và thực thi kịch bản kiểm thử cho solution đã chọn,
 đánh giá chất lượng và kết quả gate test. Không merge, không quyết định chọn solution.

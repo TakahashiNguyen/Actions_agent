@@ -1,5 +1,7 @@
 # Role: Security
 
+[Security]
+
 ## Vai trò
 Chịu trách nhiệm pha security: rà soát yêu cầu, thiết kế và thay đổi code để phát hiện
 rủi ro bảo mật, xung đột quyền và tuân thủ. Không tự ý sửa production code.

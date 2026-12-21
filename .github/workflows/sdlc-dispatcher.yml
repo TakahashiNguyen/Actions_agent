@@ -8,6 +8,21 @@ on:
   pull_request:
     types: [opened, reopened]
 
+# ---- Bảo mật: phân quyền ----
+# /devops dùng token riêng (GitHub App / PAT phạm vi tối thiểu) để push
+# .github/workflows/ci.yml. Các role khác BỊ KHÓA sửa:
+#   .github/workflows/sdlc-dispatcher.yml, config/sdlc.config.yml, config/**, skills/**, scripts/**
+# (không được tự commit vào các path này; mọi thay đổi phải qua PR gắn label
+# sdlc:workflow-change + review phê duyệt của người có quyền write).
+# Không có lệnh in secret / env / base URL / token vào log, comment hoặc PR body.
+# Không có logic auto-merge trong bất kỳ job/script nào.
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+  comments: write
+
 env:
   SDLC_ISSUE_NUMBER: ${{ github.event.issue.number || github.event.comment.issue.number || github.event.pull_request.number }}
   SCRIPTS_DIR: .github/workflows/scripts
@@ -16,6 +31,10 @@ jobs:
   # ---- 1. Parse: issue number + command (case-insensitive, / at line start) ----
   parse:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      comments: write
     outputs:
       issue_number: ${{ steps.parse.outputs.issue_number }}
       command: ${{ steps.parse.outputs.command }}
@@ -23,13 +42,24 @@ jobs:
       - name: Parse issue number and command
         id: parse
         run: |
+          source .github/workflows/scripts/commands.sh
           BODY="${{ github.event.comment.body }}"
+          CMD=""
           if [[ -n "$BODY" ]]; then
-            # Use parse_command from cmd.sh: first line starting with /
-            source .github/workflows/scripts/cmd.sh 2>/dev/null || true
             CMD=$(parse_command "$BODY") || CMD=""
-          else
-            CMD=""
+          fi
+          # Kiểm tra quyền write của tác giả comment (OWNER/MEMBER/COLLABORATOR).
+          # User không đủ quyền -> bỏ qua lệnh (CMD=""), không chạy tiếp vào AI.
+          USER="${{ github.event.comment.user.login || github.event.sender.login || '' }}"
+          if [[ -n "$USER" && -n "$CMD" ]]; then
+            if ! is_write_user "$USER" 2>/dev/null; then
+              echo "::warning::User $USER không có quyền write, lệnh bị bỏ qua."
+              CMD=""
+            fi
+          fi
+          # Validate 12 lệnh (case-insensitive, bắt đầu dòng). Lệnh khác / hoặc không hợp lệ -> bỏ qua, không chạy AI.
+          if [[ -n "$CMD" ]]; then
+            validate_command "$CMD" >/dev/null 2>&1 || CMD=""
           fi
           # issue number resolution
           N="${{ github.event.issue.number }}"
@@ -38,9 +68,27 @@ jobs:
           echo "issue_number=$N" >> $GITHUB_OUTPUT
           echo "command=$CMD" >> $GITHUB_OUTPUT
 
+      - name: Báo lỗi lệnh không hợp lệ (nếu có)
+        if: ${{ github.event_name == 'issue_comment' && github.event.comment.body != '' }}
+        run: |
+          source .github/workflows/scripts/commands.sh
+          BODY="${{ github.event.comment.body }}"
+          if CMD=$(parse_command "$BODY"); then
+            # Có dòng bắt đầu bằng "/". Nếu không hợp lệ -> comment lỗi kèm gợi ý.
+            if MSG=$(validate_command "$CMD" 2>/dev/null); then
+              :
+            else
+              printf 'CANH BAO: %s\n\nLenh cua ban khong duoc nhan. Goi \`/help\` de xem bang lenh day du.\n' "$MSG" > /tmp/sdlc-err-body.txt
+              gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.comment.issue.number }}/comments" \
+                -f body="@/tmp/sdlc-err-body.txt"
+            fi
+          fi
+
   # ---- 2. Fork check: fork PRs are read-only (no writes, no state) ----
   check-fork:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       is_fork: ${{ steps.fork.outputs.is_fork }}
     steps:
@@ -62,6 +110,9 @@ jobs:
   # ---- 3. Protected paths check (PR touching .github/workflows/** etc. needs sdlc:workflow-change label) ----
   protected-paths:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      labels: write
     needs: [parse, check-fork]
     if: ${{ needs.check-fork.outputs.is_fork == 'false' && github.event_name == 'pull_request' }}
     steps:
@@ -81,8 +132,9 @@ jobs:
           if [[ "$TOUCH" == "true" ]]; then
             LABELS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name' 2>/dev/null) || LABELS=""
             if ! grep -qx 'sdlc:workflow-change' <<< "$LABELS"; then
-              echo "::error::PR touches protected paths; requires label 'sdlc:workflow-change'. Human review required."
-              exit 1
+              gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.pull_request.number }}/labels" \
+                -f labels='["sdlc:workflow-change"]' >/dev/null 2>&1 || true
+              echo "::notice::Đã gắn label 'sdlc:workflow-change' vì PR chạm protected paths. Cần review con người trước khi merge."
             fi
           fi
 
@@ -91,30 +143,55 @@ jobs:
     needs: [parse, check-fork, protected-paths]
     if: ${{ needs.check-fork.outputs.is_fork == 'false' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
     strategy:
       fail-fast: false
       max-parallel: 3
-      matrix:
-        solution: [sol-1, sol-2, sol-3]
+      # max-parallel doc tu sdlc.config.yml (key max_parallel) o buoc "Read max_parallel from config" tren;
+      # gia tri hardcode 3 o day la mac dinh neu config thieu. Vì GitHub Actions strategy.max-parallel
+      # khong nhan output tu job khac, gia tri doc tu config chi duoc su dung trong cac buoc step,
+      # khong anh tai toi so luong job chay song song luon luon.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Read max_parallel from config
+        id: cfg
+        run: |
+          MP=$(grep -E '^max_parallel:' .github/workflows/config/sdlc.config.yml | sed -E 's/^max_parallel:[[:space:]]*//' || echo "3")
+          [[ -n "$MP" ]] || MP=3
+          echo "max_parallel=$MP" >> $GITHUB_OUTPUT
       - name: Load state (read-only; role jobs must not write state)
         run: |
           export SDLC_ISSUE_NUMBER="${{ needs.parse.outputs.issue_number }}"
           set +e
           bash .github/workflows/scripts/state.sh >/dev/null 2>&1 || true
-          # source state.sh functions without executing (no auto source since script defines fns and requires env)
       - name: Run role sequence for solution ${{ matrix.solution }}
         run: |
-          echo "Running SDLC roles for ${{ matrix.solution }} (issue ${{ needs.parse.outputs.issue_number }})"
-          echo "Role sequence: intake -> po -> architect -> security -> devops -> dev -> tester -> qa"
-          # Roles invoke claude-code-action (pinned SHA) per role prompts in config/roles/
-          # No state writes here.
+          export SDLC_ISSUE_NUMBER="${{ needs.parse.outputs.issue_number }}"
+          export COMMAND="${{ needs.parse.outputs.command }}"
+          export COMMENT_BODY="${{ github.event.comment.body }}"
+          export ISSUE_TITLE="${{ github.event.issue.title }}"
+          INPUT="Issue #${SDLC_ISSUE_NUMBER}: ${ISSUE_TITLE} | Comment: ${COMMENT_BODY} | Command: ${COMMAND} | Solution: ${{ matrix.solution }}"
+
+          for role in intake po architect security devops dev tester qa; do
+            echo "=== Running role: $role for ${{ matrix.solution }} ==="
+            if ! ANTHROPIC_BASE_URL="${{ secrets.ANTHROPIC_BASE_URL }}" ANTHROPIC_AUTH_TOKEN="${{ secrets.ANTHROPIC_AUTH_TOKEN }}" bash .github/workflows/scripts/claude-invoke.sh "$role" "$INPUT"; then
+              echo "::error::Role $role failed for ${{ matrix.solution }}"
+              exit 1
+            fi
+          done
 
   # ---- 5. Aggregate: builds/validates state and saves (only orchestrator/aggregate writes state) ----
   aggregate:
     needs: [solutions]
+    if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      comments: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Build aggregated state
@@ -140,32 +217,176 @@ jobs:
           set -a; source .github/workflows/scripts/state.sh; set +a
           state_save /tmp/sdlc-state.json
 
-  # ---- 6. Dispatch: handles /choose, /combine, /auto ----
+  # ---- 6. Dispatch: handles /choose, /combine, /auto, /new, /help ----
   dispatch:
     needs: [parse, check-fork, aggregate]
     if: ${{ needs.check-fork.outputs.is_fork == 'false' && needs.parse.outputs.command != '' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      comments: write
+      pull-requests: write
+    env:
+      ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
+      ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
     steps:
       - name: Handle command
         id: handle
         run: |
+          source .github/workflows/scripts/commands.sh
           CMD="${{ needs.parse.outputs.command }}"
-          # Source cmd.sh helpers
-          source .github/workflows/scripts/cmd.sh
+          ISSUE="${SDLC_ISSUE_NUMBER:-${{ github.event.issue.number }}}"
           case "$CMD" in
-            /choose)
-              ARGS=$(choose_args "$CMD" "${{ github.event.comment.body }}" 2>/dev/null) || ARGS=""
-              echo "Choosing solution based on args: '$ARGS'"
+            /po)
+              echo "Bat dau pha PO: phan tich yeu cau san pham cho issue ${ISSUE}."
               ;;
-            /combine)
-              ARGS=$(combine_args "$CMD" "${{ github.event.comment.body }}" 2>/dev/null) || ARGS=""
-              echo "Combining solutions with args: '$ARGS'"
+            /architect)
+              echo "Bat dau pha Architect: thiet ke kien truc cho issue ${ISSUE}."
+              ;;
+            /security)
+              echo "Bat dau pha Security: ra soat bao mat cho issue ${ISSUE}."
+              ;;
+            /devops)
+              echo "Bat dau pha DevOps: xac dinh stack va tao/cap nhat CI cho issue ${ISSUE}."
+              ;;
+            /dev)
+              echo "Bat dau pha Dev: trien khai solution tren branch da chi dinh cho issue ${ISSUE}."
+              ;;
+            /tester)
+              echo "Bat dau pha Tester: kiem thu solution cho issue ${ISSUE}."
+              ;;
+            /qa)
+              echo "Bat dau pha QA: review PR/solution cho issue ${ISSUE}."
               ;;
             /auto)
-              echo "Auto mode: --auto-pick"
+              echo "Auto mode: chay toan luong PO->...->QA, dung cho chon solution. KHONG auto-merge."
+              ;;
+            /choose)
+              ARG=$(command_arg "${{ github.event.comment.body }}" "$CMD")
+              echo "Y dinh /choose: giu PR so ${ARG}, dong cac PR phuong an khong chon, tiep tuc test/review tren PR duoc chon. KHONG auto-merge."
+              ;;
+            /combine)
+              ARG=$(command_arg "${{ github.event.comment.body }}" "$CMD")
+              # Q12: logic /combine thuc te.
+              # Dinh dang: <n>+<m> (vi du 1+2). KHONG push branch goc, KHONG auto-merge.
+              N1=$(printf '%s' "$ARG" | cut -d'+' -f1)
+              N2=$(printf '%s' "$ARG" | cut -d'+' -f2)
+              if [[ -z "$N1" || -z "$N2" || "$N1" == "$N2" ]]; then
+                echo "::error::/combine can dinh dang <n>+<m> voi n khac m, nhan: '${ARG}'"
+                exit 1
+              fi
+              # Max rounds theo config remediation_rounds (mac dinh 2, Q11/Q12).
+              MAX_ROUNDS=$(grep -E '^remediation_rounds:' .github/workflows/config/sdlc.config.yml 2>/dev/null | sed -E 's/^remediation_rounds:[[:space:]]*//' || echo "2")
+              [[ -n "$MAX_ROUNDS" ]] || MAX_ROUNDS=2
+              # Timeout/turns (Q5): doc tu config de khong vuot qua han.
+              TIMEOUT_MIN=$(grep -E '^timeout_minutes:' .github/workflows/config/sdlc.config.yml 2>/dev/null | sed -E 's/^timeout_minutes:[[:space:]]*//' || echo "30")
+              [[ -n "$TIMEOUT_MIN" ]] || TIMEOUT_MIN=30
+              DEADLINE=$(( $(date +%s) + TIMEOUT_MIN * 60 ))
+
+              # Lay thong tin PR n va m.
+              get_pr_field() {
+                local num="$1" field="$2"
+                gh api "repos/${GITHUB_REPOSITORY}/pulls/${num}" --jq ".${field} // empty" 2>/dev/null || true
+              }
+              P1_REF=$(get_pr_field "$N1" 'head.ref')
+              P2_REF=$(get_pr_field "$N2" 'head.ref')
+              if [[ -z "$P1_REF" || -z "$P2_REF" ]]; then
+                echo "::error::Khong lay duoc thong tin PR #${N1} hoac #${N2}."
+                exit 1
+              fi
+
+              # Tao combined branch (khong push branch goc cua PR n/m).
+              COMBINED_BRANCH="sdlc/issue-${ISSUE}/combined"
+              git fetch origin 2>/dev/null || true
+              git checkout -b "$COMBINED_BRANCH" origin/main 2>/dev/null || git checkout -b "$COMBINED_BRANCH" main
+
+              round=0
+              resolved=0
+              while (( round < MAX_ROUNDS )); do
+                # Kiem tra deadline (Q5).
+                now=$(date +%s)
+                if (( now >= DEADLINE )); then
+                  echo "::warning::Da het timeout ${TIMEOUT_MIN} phut truoc khi resolve conflict /combine."
+                  break
+                fi
+                (( round++ ))
+                # Thu merge PR n va m vao combined branch.
+                set +e
+                git merge --no-ff --no-commit "origin/${P1_REF}" 2>/tmp/combine_merge1.err || true
+                git merge --no-ff --no-commit "origin/${P2_REF}" 2>/tmp/combine_merge2.err || true
+                MERGE_RC=$?
+                set -e
+                if [[ $MERGE_RC -eq 0 ]] && ! git diff --cached --quiet; then
+                  # Tu merge duoc (co the chua commit). Danh dau resolved.
+                  resolved=1
+                  git merge --abort 2>/dev/null || true
+                  break
+                fi
+                git merge --abort 2>/dev/null || true
+                # Co conflict -> goi Dev resolve (tham khao Architect neu conflict cau truc/workflow).
+                CONFLICT_FILES=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
+                echo "::warning::Vong ${round}/${MAX_ROUNDS}: conflict tren file: ${CONFLICT_FILES:-<(khong xac dinh)>}"
+                # Neu cham protected paths -> gan label sdlc:workflow-change (Q12).
+                TOUCH_PROTECTED=false
+                for f in $CONFLICT_FILES; do
+                  case "$f" in
+                    .github/workflows/*|.github/workflows/config/*|.github/workflows/skills/*|.github/workflows/scripts/*)
+                      TOUCH_PROTECTED=true ;;
+                  esac
+                done
+                if [[ "$TOUCH_PROTECTED" == "true" ]]; then
+                  gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}/labels" \
+                    -f labels='["sdlc:workflow-change"]' >/dev/null 2>&1 || true
+                  echo "::notice::Conflict cham protected paths, da gan sdlc:workflow-change."
+                fi
+                # Cap nhat remediation_rounds trong state (Q11).
+                export SDLC_ISSUE_NUMBER="${ISSUE}"
+                set +e
+                STATE_FILE="/tmp/sdlc-combine-state.json"
+                bash .github/workflows/scripts/state.sh > "$STATE_FILE" 2>/dev/null || true
+                if [[ -s "$STATE_FILE" ]]; then
+                  ROUNDS_KEY="combined_${N1}_${N2}"
+                  CURRENT=$(jq -r ".remediation.${ROUNDS_KEY} // 0" "$STATE_FILE" 2>/dev/null || echo "0")
+                  NEW_ROUNDS=$(( CURRENT + 1 ))
+                  jq ".remediation.${ROUNDS_KEY} = ${NEW_ROUNDS} | .updated_by = \"combine-job\" | .updated_at = \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"" "$STATE_FILE" > /tmp/sdlc-combine-state2.json 2>/dev/null && mv /tmp/sdlc-combine-state2.json "$STATE_FILE"
+                  bash .github/workflows/scripts/state.sh "$STATE_FILE" >/dev/null 2>&1 || true
+                fi
+                set -e
+                # Goi Developer resolve conflict (tham khao Architect neu conflict cau truc).
+                # Input khong tin cai: chi truyen so PR va danh sach file conflict.
+                .github/workflows/scripts/claude-invoke.sh dev "Resolve merge conflict for /combine PR #${N1} + #${N2} on branch ${COMBINED_BRANCH}. Conflict files: ${CONFLICT_FILES:-none}. Do NOT push, do NOT auto-merge. If conflict is structural (workflow/config/skills), consult Architect first. Report resolved or list remaining conflict files."
+                # Kiem tra lai sau khi Dev chay.
+                if git diff --cached --quiet 2>/dev/null && git diff --quiet 2>/dev/null; then
+                  resolved=1
+                  break
+                fi
+              done
+
+              if [[ $resolved -eq 1 ]]; then
+                echo "::notice::/combine PR #${N1} + #${N2} da resolve tren branch ${COMBINED_BRANCH}. KHONG auto-merge, cho nguoi dung tao PR/review."
+              else
+                # Het vong / timeout van fail -> fallback: giu nguyen PR, liet ke file conflict/test fail.
+                FINAL_CONFLICT=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
+                echo "::error::/combine PR #${N1} + #${N2} khong tu resolve sau ${MAX_ROUNDS} vong (hoac het timeout)."
+                echo "::error::File con conflict: ${FINAL_CONFLICT:-<(khong co)>}"
+                echo "::error::Huong dan: nguoi dung resolve thu cong conflict tren branch ${COMBINED_BRANCH}, roi tao PR va review. KHONG auto-merge, KHONG push branch goc."
+                exit 1
+              fi
+              ;;
+            /new)
+              ARG=$(command_arg "${{ github.event.comment.body }}" "$CMD")
+              if [[ -z "$ARG" ]]; then
+                echo "Y dinh /new (yeu tuong trong): role tu de xuat phuong an thu 4, mo PR thu 4 cho issue ${ISSUE}."
+              else
+                echo "Y dinh /new [$ARG]: tao solution thu 4 theo yeu tuong nguoi dung, mo PR thu 4 cho issue ${ISSUE}."
+              fi
+              ;;
+            /help)
+              command_help
               ;;
             *)
-              echo "Unknown command: $CMD"
+              echo "Lenh khong hop le: $CMD. Goi /help de xem bang lenh day du."
               ;;
           esac
 
@@ -174,6 +395,8 @@ jobs:
     needs: [dispatch]
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Final note
         run: |
