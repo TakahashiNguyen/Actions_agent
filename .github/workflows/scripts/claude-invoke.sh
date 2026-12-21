@@ -3,11 +3,11 @@ set -euo pipefail
 
 # Gọi Claude Code CLI cho một role SDLC cụ thể.
 # Trước khi gọi CLI: nạp prompt từ .github/workflows/config/roles/<role>.md
-# và skill từ .github/workflows/skills/*.md vào ngữ cảnh.
-# Model mặc định là "auto" (được truyền nguyên giá trị, không hardcode model Anthropic).
+# và skill từ .github/workflows/skills/*.md vào ngực canh.
+# Model mặc định là "auto" (duyên truyền nguyên giá trị, không hardcode model Anthropic).
 # Có thể override model theo role qua sdlc.config.yml (models_override).
 # Đọc ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (hoặc ANTHROPIC_API_KEY) từ env (Secrets/Variables).
-# Có retry có giới hạn + exponential backoff (gọi retry.sh) cho lỗi tạm thời.
+# Có retry có hạn giúp + exponential backoff (gọi retry.sh) cho lỗi tạm thời.
 # Log an toàn: không in secret, không in full URL chứa token.
 
 CONFIG_FILE=".github/workflows/config/sdlc.config.yml"
@@ -49,8 +49,8 @@ _config_timeout_minutes() {
   [[ -n "$v" ]] && echo "$v" || echo "30"
 }
 
-# Nạp prompt của role và skill liên quan vào biến môi trường (chuẩn bị ngữ cảnh trước khi gọi CLI).
-# Xuất ra stdout nội dung ngữ cảnh đã nạp (để caller truyền vào claude).
+# Nạp prompt của role và skill liên quan vào biến môi trường (chuẩn bị ngực canh trước khi gọi CLI).
+# Xuất ra stdout nội dung ngực canh đã nạp (để caller truyền vào claude).
 _load_context() {
   local role="$1"
   local role_file="${ROLES_DIR}/${role}.md"
@@ -83,11 +83,11 @@ invoke_claude() {
   turns=$(_config_max_turns)
   timeout=$(_config_timeout_minutes)
 
-  # Chuẩn bị ngữ cảnh: nạp prompt/skill trước khi gọi CLI.
+  # Chuẩn bị ngực canh: nạp prompt/skill trước khi gọi CLI.
   local context
   context=$(_load_context "$role")
 
-  # Xác định auth: ưu tiên ANTHROPIC_AUTH_TOKEN, sau đó ANTHROPIC_API_KEY.
+  # Xác thực: ưu tiên ANTHROPIC_AUTH_TOKEN, sau đó ANTHROPIC_API_KEY.
   local auth_header=""
   if [[ -n "${ANTHROPIC_AUTH_TOKEN:-}" ]]; then
     auth_header="Bearer ${ANTHROPIC_AUTH_TOKEN}"
@@ -95,9 +95,9 @@ invoke_claude() {
     auth_header="Bearer ${ANTHROPIC_API_KEY}"
   fi
 
-  # Xây dựng prompt cuối cùng: ngữ cảnh role + skill + input của người dùng (dữ liệu không tin cậy).
+  # Xây dựng prompt cuối cùng: ngực canh role + skill + input của người dùng (dữ liệu không tin cậy).
   local full_prompt
-  full_prompt="${context}"$'\n'"--- NGƯỜI DÙNG (untrusted input) ---"$'\n'"${user_input}"
+  full_prompt="${context}"$'\n'"--- NGUOI DUNG (untrusted input) ---"$'\n'"${user_input}"
 
   # Chuẩn bị tham số gọi CLI. Không in auth_header ra log.
   local claude_args=()
@@ -107,13 +107,13 @@ invoke_claude() {
     claude_args+=(--max-turns "$turns") 2>/dev/null || true
   fi
 
-  # Gọi qua Claude Code CLI. CLI tự đọc ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN từ env.
-  # Retry giới hạn cho lỗi tạm thời (thoát mã != 0).
+  # Gọi qua Claude Code CLI. CLI từ đọc ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN từ env.
+  # Retry hạn giới cho lỗi tạm thời (thoát mã != 0).
   source "$SCRIPTS_DIR/retry.sh"
   local attempt_cmd
   attempt_cmd=()
   attempt_cmd+=(claude "${claude_args[@]}")
-  # Truyền prompt qua stdin để tránh lộ trong process list.
+  # Truyền prompt qua stdin để tránh lỗi trong process list.
   printf '%s' "$full_prompt" | with_retry 3 5 "${attempt_cmd[@]}" < <(printf '%s' "$full_prompt")
 }
 
