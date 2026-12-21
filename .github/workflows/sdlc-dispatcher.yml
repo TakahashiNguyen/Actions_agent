@@ -172,6 +172,7 @@ jobs:
     env:
       ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
+      SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -247,6 +248,7 @@ jobs:
           SOLUTION: ${{ matrix.solution }}
           ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
+          SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -346,6 +348,7 @@ jobs:
     env:
       ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
+      SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
       GH_TOKEN: ${{ github.token }}
       CMD: ${{ needs.parse.outputs.command }}
       ISSUE: ${{ needs.parse.outputs.issue_number }}

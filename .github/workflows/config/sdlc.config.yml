@@ -23,6 +23,22 @@ timeout_minutes: 30
 # Concurrent solution jobs. Lower to 1-2 when the provider is throttled.
 max_parallel: 3
 
+# Danh sách plugin Claude Code cài trước khi invoke claude cho từng role.
+# Giá trị là chuỗi cách bằng khoảng trắng, ví dụ:
+#   plugins:
+#     dev: "mcp@context7 skill@demo"
+#     tester: "skill@demo"
+# Bỏ trống hoặc không có key = không cài plugin cho role đó.
+plugins: {}
+
+# Danh sách skill nạp vào ngực canh trước khi invoke claude cho từng role.
+# Giá trị là chuỗi tên file (không cần .md) cách bằng khoảng trắng, ví dụ:
+#   skills:
+#     dev: "sdlc-conventions state-contract"
+#     tester: "sdlc-conventions"
+# Bỏ trống hoặc không có key = không nạp skill nào cho role đó.
+skills: {}
+
 # Automated fix attempts after a gate failure before stopping and reporting to a human.
 remediation_rounds: 2
 

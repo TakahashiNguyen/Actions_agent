@@ -3,7 +3,8 @@ set -euo pipefail
 
 # Gọi Claude Code CLI cho một role SDLC cụ thể.
 # Trước khi gọi CLI: nạp prompt từ .github/workflows/config/roles/<role>.md
-# và skill từ .github/workflows/skills/*.md vào ngực canh.
+# và skill từ .github/workflows/skills/<role>/*.md (theo skills.<role> trong config)
+# vào ngực canh. Cài plugin qua claude-setup.sh trước khi invoke CLI.
 # Model mặc định là "auto". LƯU Ý: CLI Claude Code không nhận model tên "auto"
 # (báo "unrecognized_model") và gateway cũng không xử lý được. Do đó khi model
 # là "auto", script đọc các biến môi trường ANTHROPIC_MODEL /
@@ -66,11 +67,16 @@ _load_context() {
     context+=$(cat "$role_file")
   fi
 
-  # Nạp skill chung (conventions + state contract) nếu tồn tại.
-  for skill in "${SKILLS_DIR}"/*.md; do
-    [[ -f "$skill" ]] || continue
-    context+=$'\n'"--- SKILL: $(basename "$skill") ---"$'\n'
-    context+=$(cat "$skill")
+  # Nạp skill theo từng role (đọc skills.<role> từ config, mỗi giá trị là tên file .md).
+  local skill_list=""
+  skill_list=$(grep -E "^  ${role}:" "$CONFIG_FILE" 2>/dev/null \
+    | sed -E 's/^[[:space:]]*[^:]+:[[:space:]]*//; s/^"//; s/"$//; s/^[[:space:]]*//; s/[[:space:]]*$//' || true)
+  skill_list=$(printf '%s' "$skill_list" | tr -d '\r')
+  for skill in $skill_list; do
+    local skill_file="${SKILLS_DIR}/${skill}.md"
+    [[ -f "$skill_file" ]] || continue
+    context+=$'\n'"--- SKILL: $(basename "$skill_file") ---"$'\n'
+    context+=$(cat "$skill_file")
   done
 
   printf '%s\n' "$context"
@@ -134,6 +140,10 @@ invoke_claude() {
   # Chuẩn bị ngực canh: nạp prompt/skill trước khi gọi CLI.
   local context
   context=$(_load_context "$role")
+
+  # Cài plugin và kiểm tra skill của role (nếu có) trước khi invoke CLI.
+  # Đọc SDLC_PLUGIN_ACCEPT_COMMAND từ env (đã được workflow export nếu cần).
+  bash "${SCRIPTS_DIR}/claude-setup.sh" "$role"
 
   # Xác thực: ưu tiên ANTHROPIC_AUTH_TOKEN, sau đó ANTHROPIC_API_KEY.
   local auth_header=""
