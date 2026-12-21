@@ -87,6 +87,10 @@ invoke_claude() {
   local context
   context=$(_load_context "$role")
 
+  # Cài plugin Claude Code của role (nếu có) trước khi invoke CLI.
+  # Đọc SDLC_PLUGIN_ACCEPT_COMMAND từ env (đã được workflow export nếu cần).
+  bash "${SCRIPTS_DIR}/plugin-install.sh" "$role"
+
   # Xác thực: ưu tiên ANTHROPIC_AUTH_TOKEN, sau đó ANTHROPIC_API_KEY.
   local auth_header=""
   if [[ -n "${ANTHROPIC_AUTH_TOKEN:-}" ]]; then
