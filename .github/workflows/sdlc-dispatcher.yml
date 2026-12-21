@@ -245,6 +245,7 @@ jobs:
           COMMAND: ${{ needs.parse.outputs.command }}
           COMMENT_BODY: ${{ github.event.comment.body || '' }}
           ISSUE_TITLE: ${{ github.event.issue.title || '' }}
+          ISSUE_BODY: ${{ github.event.issue.body || '' }}
           SOLUTION: ${{ matrix.solution }}
           ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
           ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
@@ -252,7 +253,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          INPUT="Issue #${SDLC_ISSUE_NUMBER}: ${ISSUE_TITLE} | Comment: ${COMMENT_BODY} | Command: ${COMMAND} | Solution: ${SOLUTION}"
+          INPUT="Issue #${SDLC_ISSUE_NUMBER}: ${ISSUE_TITLE} | Body: ${ISSUE_BODY} | Comment: ${COMMENT_BODY} | Command: ${COMMAND} | Solution: ${SOLUTION}"
 
           for role in intake po architect security devops dev tester qa; do
             echo "=== Running role: ${role} for ${SOLUTION} ==="
@@ -355,6 +356,8 @@ jobs:
       SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       COMMENT_BODY: ${{ github.event.comment.body || '' }}
+      ISSUE_TITLE: ${{ github.event.issue.title || '' }}
+      ISSUE_BODY: ${{ github.event.issue.body || '' }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -391,9 +394,17 @@ jobs:
                       updated_by: $updated_by
                     }' > /tmp/state.json
 
+              # /po có 2 dạng:
+              #   /po                      -> lần đầu: PO làm rõ yêu cầu trước khi chuyển role khác
+              #   /po [cập nhật từ user]   -> PO nhận thêm thông tin để làm rõ yêu cầu
+              PO_ARG=$(command_arg "$COMMENT_BODY" "/po")
+
               # Gọi Claude role PO để phân tích yêu cầu sản phẩm
-              INPUT="Issue #${ISSUE}: ${{ github.event.comment.body || '' }}"
-              if ! OUTPUT=$(bash "${SCRIPTS_DIR}/claude-invoke.sh" "po" "$INPUT" 2>&1); then
+              INPUT="Issue #${ISSUE}: ${ISSUE_TITLE} | Body: ${ISSUE_BODY} | Comment: ${COMMENT_BODY}"
+              if [[ -n "$PO_ARG" ]]; then
+                INPUT="${INPUT} | Cập nhật từ người dùng: ${PO_ARG}"
+              fi
+              if ! OUTPUT=$(bash "${SCRIPTS_DIR}/claude-invoke.sh" "po" "$INPUT"); then
                 echo "::error::Role PO thất bại: ${OUTPUT}"
                 exit 1
               fi

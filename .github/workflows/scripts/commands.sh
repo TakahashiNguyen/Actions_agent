@@ -19,7 +19,7 @@ parse_command() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     cmd=$(printf '%s' "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
     if [[ "$cmd" == /* ]]; then
-      printf '%s\n' "$cmd" | tr '[:upper:]' '[:lower:]'
+      printf '%s\n' "${cmd%% *}" | tr '[:upper:]' '[:lower:]'
       return 0
     fi
   done <<< "$body"
@@ -62,6 +62,7 @@ command_help() {
   cat <<'EOF'
 Danh sách lệnh SDLC (gõ vào comment issue, không phân biệt hoa thuong, phải bắt đầu dòng):
   /po              - Chốt yêu cầu sản phẩm (pha PO)
+  /po [cập nhật từ người dùng] để bổ sung thông tin làm rõ trước khi chuyển role khác
   /architect       - Thiết kế kiến trúc (pha Architect)
   /security        - Ra soát bảo mật (pha Security)
   /devops          - Xác định stack và tạo/cập nhật CI (pha DevOps)

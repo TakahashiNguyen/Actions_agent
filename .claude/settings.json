@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "command": "python3 .claude/hooks/file-size-check.py"
+      }
+    ]
+  }
+}
