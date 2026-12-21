@@ -39,7 +39,7 @@ jobs:
       issue_number: ${{ steps.parse.outputs.issue_number }}
       command: ${{ steps.parse.outputs.command }}
     steps:
-      - name: Parse issue number and command
+      - name: Phân tích số issue và lệnh
         id: parse
         run: |
           source .github/workflows/scripts/commands.sh
@@ -53,7 +53,7 @@ jobs:
           USER="${{ github.event.comment.user.login || github.event.sender.login || '' }}"
           if [[ -n "$USER" && -n "$CMD" ]]; then
             if ! is_write_user "$USER" 2>/dev/null; then
-              echo "::warning::User $USER không có quyền write, lệnh bị bỏ qua."
+              echo "::warning::Người dùng $USER không có quyền write, lệnh bị bỏ qua."
               CMD=""
             fi
           fi
@@ -78,7 +78,7 @@ jobs:
             if MSG=$(validate_command "$CMD" 2>/dev/null); then
               :
             else
-              printf 'CANH BAO: %s\n\nLenh cua ban khong duoc nhan. Goi \`/help\` de xem bang lenh day du.\n' "$MSG" > /tmp/sdlc-err-body.txt
+              printf 'CANH BAO: %s\n\nLenh cua ban khong duoc nhan. Goi `/help` de xem bang lenh day du.\n' "$MSG" > /tmp/sdlc-err-body.txt
               gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.comment.issue.number }}/comments" \
                 -f body="@/tmp/sdlc-err-body.txt"
             fi
@@ -92,7 +92,7 @@ jobs:
     outputs:
       is_fork: ${{ steps.fork.outputs.is_fork }}
     steps:
-      - name: Check fork status
+      - name: Kiểm tra trạng thái fork
         id: fork
         run: |
           PR_NUM="${{ github.event.pull_request.number }}"
@@ -117,7 +117,7 @@ jobs:
     if: ${{ needs.check-fork.outputs.is_fork == 'false' && github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Check protected paths
+      - name: Kiểm tra protected paths
         id: pp
         run: |
           FILES=$(git diff --name-only $(git merge-base HEAD origin/main 2>/dev/null || echo HEAD~1) HEAD 2>/dev/null || git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
@@ -134,7 +134,7 @@ jobs:
             if ! grep -qx 'sdlc:workflow-change' <<< "$LABELS"; then
               gh api "repos/${GITHUB_REPOSITORY}/issues/${{ github.event.pull_request.number }}/labels" \
                 -f labels='["sdlc:workflow-change"]' >/dev/null 2>&1 || true
-              echo "::notice::Đã gắn label 'sdlc:workflow-change' vì PR chạm protected paths. Cần review con người trước khi merge."
+              echo "::notice::Da gan label 'sdlc:workflow-change' vi PR cham protected paths. Can review nguoi dung truoc khi merge."
             fi
           fi
 
@@ -151,39 +151,39 @@ jobs:
       fail-fast: false
       max-parallel: 3
       # max-parallel doc tu sdlc.config.yml (key max_parallel) o buoc "Read max_parallel from config" tren;
-      # gia tri hardcode 3 o day la mac dinh neu config thieu. Vì GitHub Actions strategy.max-parallel
+      # gia tri hardcode 3 o day la mac dinh neu config thieu. Vi GitHub Actions strategy.max-parallel
       # khong nhan output tu job khac, gia tri doc tu config chi duoc su dung trong cac buoc step,
       # khong anh tai toi so luong job chay song song luon luon.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Read max_parallel from config
+      - name: Doc max_parallel tu config
         id: cfg
         run: |
           MP=$(grep -E '^max_parallel:' .github/workflows/config/sdlc.config.yml | sed -E 's/^max_parallel:[[:space:]]*//' || echo "3")
           [[ -n "$MP" ]] || MP=3
           echo "max_parallel=$MP" >> $GITHUB_OUTPUT
-      - name: Load state (read-only; role jobs must not write state)
+      - name: Load state (chi doc; cac role khong duoc ghi state)
         run: |
           export SDLC_ISSUE_NUMBER="${{ needs.parse.outputs.issue_number }}"
           set +e
           bash .github/workflows/scripts/state.sh >/dev/null 2>&1 || true
-      - name: Run role sequence for solution ${{ matrix.solution }}
+      - name: Chay chuoi role cho solution ${{ matrix.solution }}
         run: |
           export SDLC_ISSUE_NUMBER="${{ needs.parse.outputs.issue_number }}"
           export COMMAND="${{ needs.parse.outputs.command }}"
           export COMMENT_BODY="${{ github.event.comment.body }}"
           export ISSUE_TITLE="${{ github.event.issue.title }}"
-          INPUT="Issue #${SDLC_ISSUE_NUMBER}: ${ISSUE_TITLE} | Comment: ${COMMENT_BODY} | Command: ${COMMAND} | Solution: ${{ matrix.solution }}"
+          INPUT="Issue #${SDLC_ISSUE_NUMBER}: ${ISSUE_TITLE} | Binh luan: ${COMMENT_BODY} | Lenh: ${COMMAND} | Solution: ${{ matrix.solution }}"
 
           for role in intake po architect security devops dev tester qa; do
-            echo "=== Running role: $role for ${{ matrix.solution }} ==="
+            echo "=== Chay role: $role cho ${{ matrix.solution }} ==="
             if ! ANTHROPIC_BASE_URL="${{ secrets.ANTHROPIC_BASE_URL }}" ANTHROPIC_AUTH_TOKEN="${{ secrets.ANTHROPIC_AUTH_TOKEN }}" bash .github/workflows/scripts/claude-invoke.sh "$role" "$INPUT"; then
-              echo "::error::Role $role failed for ${{ matrix.solution }}"
+              echo "::error::Role $role that bai cho ${{ matrix.solution }}"
               exit 1
             fi
           done
 
-  # ---- 5. Aggregate: builds/validates state and saves (only orchestrator/aggregate writes state) ----
+  # ---- 5. Aggregate: xay dung/validate state va luu (chi job tong hop duoc ghi state) ----
   aggregate:
     needs: [solutions]
     if: always()
@@ -194,7 +194,7 @@ jobs:
       comments: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Build aggregated state
+      - name: Xay dung state tong hop
         id: build
         run: |
           export SDLC_ISSUE_NUMBER="${{ needs.parse.outputs.issue_number }}"
@@ -207,17 +207,17 @@ jobs:
             printf '%s\n' "$STATE" > /tmp/sdlc-state.json
             echo "state_valid=true" >> $GITHUB_OUTPUT
           else
-            echo "::error::Invalid state JSON"
+            echo "::error::JSON state khong hop le"
             exit 1
           fi
-      - name: Save state via state.sh
+      - name: Luu state qua state.sh
         env:
           SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
         run: |
           set -a; source .github/workflows/scripts/state.sh; set +a
           state_save /tmp/sdlc-state.json
 
-  # ---- 6. Dispatch: handles /choose, /combine, /auto, /new, /help ----
+  # ---- 6. Dispatch: xu ly /choose, /combine, /auto, /new, /help ----
   dispatch:
     needs: [parse, check-fork, aggregate]
     if: ${{ needs.check-fork.outputs.is_fork == 'false' && needs.parse.outputs.command != '' }}
@@ -231,7 +231,7 @@ jobs:
       ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
     steps:
-      - name: Handle command
+      - name: Xu ly lenh
         id: handle
         run: |
           source .github/workflows/scripts/commands.sh
@@ -260,16 +260,16 @@ jobs:
               echo "Bat dau pha QA: review PR/solution cho issue ${ISSUE}."
               ;;
             /auto)
-              echo "Auto mode: chay toan luong PO->...->QA, dung cho chon solution. KHONG auto-merge."
+              echo "Che do tu dong: chay toan luong PO->...->QA, dung cho chon solution. KHONG tu dong merge."
               ;;
             /choose)
               ARG=$(command_arg "${{ github.event.comment.body }}" "$CMD")
-              echo "Y dinh /choose: giu PR so ${ARG}, dong cac PR phuong an khong chon, tiep tuc test/review tren PR duoc chon. KHONG auto-merge."
+              echo "Yeu cau /choose: giu PR so ${ARG}, dong cac PR phuong an khong chon, tiep tuc test/review tren PR duoc chon. KHONG tu dong merge."
               ;;
             /combine)
               ARG=$(command_arg "${{ github.event.comment.body }}" "$CMD")
               # Q12: logic /combine thuc te.
-              # Dinh dang: <n>+<m> (vi du 1+2). KHONG push branch goc, KHONG auto-merge.
+              # Dinh dang: <n>+<m> (vi du 1+2). KHONG push branch goc, KHONG tu dong merge.
               N1=$(printf '%s' "$ARG" | cut -d'+' -f1)
               N2=$(printf '%s' "$ARG" | cut -d'+' -f2)
               if [[ -z "$N1" || -z "$N2" || "$N1" == "$N2" ]]; then
@@ -364,22 +364,22 @@ jobs:
               done
 
               if [[ $resolved -eq 1 ]]; then
-                echo "::notice::/combine PR #${N1} + #${N2} da resolve tren branch ${COMBINED_BRANCH}. KHONG auto-merge, cho nguoi dung tao PR/review."
+                echo "::notice::/combine PR #${N1} + #${N2} da resolve tren branch ${COMBINED_BRANCH}. KHONG tu dong merge, nguoi dung tao PR/review."
               else
                 # Het vong / timeout van fail -> fallback: giu nguyen PR, liet ke file conflict/test fail.
                 FINAL_CONFLICT=$(git diff --name-only --diff-filter=U 2>/dev/null || true)
                 echo "::error::/combine PR #${N1} + #${N2} khong tu resolve sau ${MAX_ROUNDS} vong (hoac het timeout)."
                 echo "::error::File con conflict: ${FINAL_CONFLICT:-<(khong co)>}"
-                echo "::error::Huong dan: nguoi dung resolve thu cong conflict tren branch ${COMBINED_BRANCH}, roi tao PR va review. KHONG auto-merge, KHONG push branch goc."
+                echo "::error::Huong dan: nguoi dung resolve thu cong conflict tren branch ${COMBINED_BRANCH}, roi tao PR va review. KHONG tu dong merge, KHONG push branch goc."
                 exit 1
               fi
               ;;
             /new)
               ARG=$(command_arg "${{ github.event.comment.body }}" "$CMD")
               if [[ -z "$ARG" ]]; then
-                echo "Y dinh /new (yeu tuong trong): role tu de xuat phuong an thu 4, mo PR thu 4 cho issue ${ISSUE}."
+                echo "Yeu cau /new (yeu tuong trong): role tu de xuat phuong an thu 4, mo PR thu 4 cho issue ${ISSUE}."
               else
-                echo "Y dinh /new [$ARG]: tao solution thu 4 theo yeu tuong nguoi dung, mo PR thu 4 cho issue ${ISSUE}."
+                echo "Yeu cau /new [$ARG]: tao solution thu 4 theo yeu tuong nguoi dung, mo PR thu 4 cho issue ${ISSUE}."
               fi
               ;;
             /help)
@@ -398,6 +398,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Final note
+      - name: Ghi chu cuoi cung
         run: |
-          echo "All merges require human action — no auto-merge."
+          echo "Tat ca merge phai do nguoi thuc hien — KHONG tu dong merge."

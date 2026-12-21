@@ -1,7 +1,6 @@
-# State contract (SDLC state comment)
+# Hop dong state (SDLC state comment)
 
-State is kept as structured JSON inside one hidden HTML comment on a single bot
-status comment:
+State duoc luu nhu JSON co cau truc trong mot HTML comment an 1 tren mot comment trang thai cua bot duy nhat:
 
 ```html
 <!-- sdlc-state: { ... } -->
@@ -9,43 +8,43 @@ status comment:
 
 ## Schema (JSON)
 
-Top-level object:
+Doi tuong cap cao:
 
-| key | type | meaning |
-| --- | --- | --- |
-| `version` | number | Schema version, e.g. `1`. |
-| `issue` | number | Source issue number. |
-| `phase` | string | SDLC phase: intake, requirements, design, security, implementation, test, review. |
-| `auto_step` | number | Current step in the `/auto` role sequence (1-7). |
-| `solutions` | array | One entry per solution PR. |
-| `selected` | number or null | Chosen solution index, or null when not yet chosen. |
-| `combined_pr` | number or null | Combined PR number, or null. |
-| `remediation` | object | Remediation counters per solution/indexed by branch/id. |
-| `updated_at` | string | ISO-8601 UTC timestamp of last state change. |
-| `updated_by` | string | Job identity that last changed state (orchestrator or aggregation job id). |
+| key | kieu | nghia |
+| --- | ---- | ----- |
+| `version` | number | Phi ban schema, vi du `1`. |
+| `issue` | number | So issue goc. |
+| `phase` | string | Pha SDLC: intake, requirements, design, security, implementation, test, review. |
+| `auto_step` | number | Buoc hien tai trong chuoi role `/auto` (1-7). |
+| `solutions` | array | Mot entry moi PR phuong an. |
+| `selected` | number hoac null | Chi so solution da chon, hoac null neu chua chon. |
+| `combined_pr` | number hoac null | So PR ket hop, hoac null. |
+| `remediation` | object | Bo dem lam lai moi solution duoc index theo branch/id. |
+| `updated_at` | string | Thoi gian cap nhat cuoi cung ISO-8601 UTC. |
+| `updated_by` | string | Dinh danh job da thay doi cuoi cung state (orchestrator hoac aggregation job id). |
 
-Each `solutions[]` entry:
+Moi entry `solutions[]`:
 
-| key | type | meaning |
-| --- | --- | --- |
-| `id` | number | Solution index, starting at 1. |
-| `branch` | string | Branch `sdlc/issue-<n>/sol-<id>`. |
-| `pr` | number | Solution PR number. |
+| key | kieu | nghia |
+| --- | ---- | ----- |
+| `id` | number | Chi so solution, bat dau tu 1. |
+| `branch` | string | Nhanh `sdlc/issue-<n>/sol-<id>`. |
+| `pr` | number | So PR solution. |
 | `status` | string | open / choosing / selected / rejected / combined / failed / gate-fail. |
-| `gate` | string | Gate result: pending / pass / fail / not-run. |
-| `rounds` | number | Remediation rounds already spent (capped by `remediation_rounds`). |
+| `gate` | string | Ket qua gate: pending / pass / fail / not-run. |
+| `rounds` | number | So vong lam lai da chi tieu (gioi han boi `remediation_rounds`). |
 
-## Rules
+## Luat
 
-- Valid state comments are only those written by the bot and containing the exact
-  marker `<!-- sdlc-state: ... -->` with a JSON object body.
-- Every state write must pass JSON validation (parse and schema field check). If
-  parsing fails or required fields are missing, treat state as invalid: fall back
-  to reading labels + open PRs on the issue, report the corruption error to a
-  human, and do not write until state is repaired.
-- Only the orchestrator job and the aggregation job may update the state comment.
-  Role jobs must not touch it, to avoid races between concurrent matrix jobs.
-- All timestamps use `updated_at` in ISO-8601 UTC and `updated_by` names the job
-  that made the change.
-- A state comment replaces the previous one (same bot comment is edited in place);
-  never append multiple state comments on the same issue.
+- Chi nhan comment state hop le la comment duoc bot viet va chua marker dung
+  `<!-- sdlc-state: ... -->` voi body la doi tuong JSON.
+- Moi ghi state phai qua kiem tra JSON (parse va kiem tra truong schema).
+  Neu parse that hoac truong bat buoc bi thieu, coi state nhu khong hop le: fallback
+  doc tu labels + PR mo tren issue, bao loi state hong cho nguoi, va khong ghi
+  cho den khi state duoc sua.
+- Chi job orchestrator va job aggregation duoc cap nhat comment state.
+  Cac role job khong duoc cham no, de tranh tranh chung giua cac job matrix chay song song.
+- Tat ca thoi gian dung `updated_at` dang ISO-8601 UTC va `updated_by` ten job
+  da thay doi.
+- Mot comment state thay the comment truoc do (cung bot comment duoc sua tai chinh);
+  khong bao gio them nhieu comment state cung 1 issue.

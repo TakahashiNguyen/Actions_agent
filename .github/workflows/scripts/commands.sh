@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 #
-# commands.sh — Parse & validate 12 lenh SDLC (/po, /architect, …, /help).
+# commands.sh — Phan tich & validate 12 lenh SDLC (/po, /architect, …, /help).
 # Duoc source boi job parse va dispatch trong sdlc-dispatcher.yml.
 # Khong in secret/token/API key. Tat ca tuong tac ghi (gh) do caller thuc hien.
 #
@@ -82,7 +82,7 @@ EOF
 author_permission() {
   local user="$1"
   gh api "repos/${GITHUB_REPOSITORY}/collaborators/${user}/permission" --jq .permission 2>/dev/null || {
-    printf 'Error: cannot get permission for %s\n' "$user" >&2
+    printf 'Loi: khong lay duoc quyen cho %s\n' "$user" >&2
     exit 1
   }
 }

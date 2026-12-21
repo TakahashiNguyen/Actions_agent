@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Parse command from file body: first line with '/' at start (after whitespace), lowercase, check if valid command
+# Phan tich lenh tu noi dung file: dong dau tien co '/' o dau (sau khoang trang), chu thuong, kiem tra lenh hop le
 parse_command() {
   local body="$1"
   local line cmd
   while IFS= read -r line; do
-    # Trim whitespace and check if line starts with /
+    # Bo khoang trang va kiem tra neu dong bat dau boi /
     cmd=$(printf '%s' "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
     if [[ "$cmd" == /* ]]; then
       printf '%s\n' "$cmd" | tr '[:upper:]' '[:lower:]'
@@ -16,7 +16,7 @@ parse_command() {
   return 1
 }
 
-# Print the raw argument string after the command (everything after the command token on the same line)
+# In chuoi tham so goc sau lenh (tat ca sau token lenh tren cung mot dong)
 choose_args() {
   local cmd="$1"; shift || true
   printf '%s\n' "$*"
@@ -27,16 +27,16 @@ combine_args() {
   printf '%s\n' "$*"
 }
 
-# Get permission for user: admin/maintain/write/triage/read; exit nonzero on error
+# Lay quyen cua nguoi dung: admin/maintain/write/triage/read; thoat neu co loi
 author_permission() {
   local user="$1"
   gh api "repos/${GITHUB_REPOSITORY}/collaborators/${user}/permission" --jq .permission 2>/dev/null || {
-    printf 'Error: cannot get permission for %s\n' "$user" >&2
+    printf 'Loi: khong lay duoc quyen cho %s\n' "$user" >&2
     exit 1
   }
 }
 
-# Exit 0 if permission is admin/maintain/write
+# Thoat 0 neu quyen la admin/maintain/write
 is_write_user() {
   local user="$1" perm
   perm=$(author_permission "$user") || return 1
@@ -46,7 +46,7 @@ is_write_user() {
   esac
 }
 
-# Exit 0 if PR head.repo.full_name != GITHUB_REPOSITORY (fork PR)
+# Thoat 0 neu head.repo.full_name cua PR != GITHUB_REPOSITORY (PR fork)
 is_fork_pr() {
   local number="$1"
   local full
