@@ -353,7 +353,20 @@ jobs:
           source "${SCRIPTS_DIR}/commands.sh"
           case "$CMD" in
             /po)
-              echo "Bắt đầu pha PO: phân tích yêu cầu sản phẩm cho issue ${ISSUE}."
+              # Save state ban đầu phase intake
+              echo '{"phase":"intake","issue":${{ env.ISSUE }},"selected":null,"combined_pr":null,"remediation":{},"updated_at":"${{ github.event.comment.created_at }}","updated_by":"dispatch"}' > /tmp/state.json
+              source "${SCRIPTS_DIR}/state.sh"
+              state_save /tmp/state.json
+
+              # Gọi Claude role PO để phân tích yêu cầu sản phẩm
+              INPUT="Issue #${ISSUE}: ${{ github.event.comment.body || '' }}"
+              if ! OUTPUT=$(bash "${SCRIPTS_DIR}/claude-invoke.sh" "po" "$INPUT" 2>&1); then
+                echo "::error::Role PO thất bại: ${OUTPUT}"
+                exit 1
+              fi
+
+              # Grilling người dùng: post comment hỏi chi tiết
+              gh issue comment ${{ env.ISSUE }} --body "$OUTPUT"
               ;;
             /architect)
               echo "Bắt đầu pha Architect: thiết kế kiến trúc cho issue ${ISSUE}."
