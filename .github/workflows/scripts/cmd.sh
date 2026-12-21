@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Phan tich lenh tu noi dung file: dong dau tien co '/' o dau (sau khoang trang), chu thuong, kiem tra lenh hop le
+# Phân tích lệnh từ nội dung file: dòng đầu tiên có '/' ở đầu (sau khoảng trắng), chữ thường, kiểm tra lệnh hợp lệ
 parse_command() {
   local body="$1"
   local line cmd
   while IFS= read -r line; do
-    # Bo khoang trang va kiem tra neu dong bat dau boi /
+    # Bỏ khoảng trắng và kiểm tra nếu dòng bắt đầu bởi /
     cmd=$(printf '%s' "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
     if [[ "$cmd" == /* ]]; then
       printf '%s\n' "$cmd" | tr '[:upper:]' '[:lower:]'
@@ -16,7 +16,7 @@ parse_command() {
   return 1
 }
 
-# In chuoi tham so goc sau lenh (tat ca sau token lenh tren cung mot dong)
+# In chuỗi tham số gốc sau lệnh (tất cả sau token lệnh trên cùng một dòng)
 choose_args() {
   local cmd="$1"; shift || true
   printf '%s\n' "$*"
@@ -27,16 +27,16 @@ combine_args() {
   printf '%s\n' "$*"
 }
 
-# Lay quyen cua nguoi dung: admin/maintain/write/triage/read; thoat neu co loi
+# Lấy quyền của người dùng: admin/maintain/write/triage/read; thoát nếu có lỗi
 author_permission() {
   local user="$1"
   gh api "repos/${GITHUB_REPOSITORY}/collaborators/${user}/permission" --jq .permission 2>/dev/null || {
-    printf 'Loi: khong lay duoc quyen cho %s\n' "$user" >&2
+    printf 'Lỗi: không lấy được quyền cho %s\n' "$user" >&2
     exit 1
   }
 }
 
-# Thoat 0 neu quyen la admin/maintain/write
+# Thoát 0 nếu quyền là admin/maintain/write
 is_write_user() {
   local user="$1" perm
   perm=$(author_permission "$user") || return 1
@@ -46,7 +46,7 @@ is_write_user() {
   esac
 }
 
-# Thoat 0 neu head.repo.full_name cua PR != GITHUB_REPOSITORY (PR fork)
+# Thoát 0 nếu head.repo.full_name của PR != GITHUB_REPOSITORY (PR fork)
 is_fork_pr() {
   local number="$1"
   local full

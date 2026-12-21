@@ -1,6 +1,6 @@
-# Hop dong state (SDLC state comment)
+# Hợp đồng state (SDLC state comment)
 
-State duoc luu nhu JSON co cau truc trong mot HTML comment an 1 tren mot comment trang thai cua bot duy nhat:
+State được lưu như JSON có cấu trúc trong một HTML comment ẩn một trên một comment trạng thái của bot duy nhất:
 
 ```html
 <!-- sdlc-state: { ... } -->
@@ -8,43 +8,43 @@ State duoc luu nhu JSON co cau truc trong mot HTML comment an 1 tren mot comment
 
 ## Schema (JSON)
 
-Doi tuong cap cao:
+Đối tượng cấp cao:
 
 | key | kieu | nghia |
 | --- | ---- | ----- |
-| `version` | number | Phi ban schema, vi du `1`. |
-| `issue` | number | So issue goc. |
-| `phase` | string | Pha SDLC: intake, requirements, design, security, implementation, test, review. |
-| `auto_step` | number | Buoc hien tai trong chuoi role `/auto` (1-7). |
-| `solutions` | array | Mot entry moi PR phuong an. |
-| `selected` | number hoac null | Chi so solution da chon, hoac null neu chua chon. |
-| `combined_pr` | number hoac null | So PR ket hop, hoac null. |
-| `remediation` | object | Bo dem lam lai moi solution duoc index theo branch/id. |
-| `updated_at` | string | Thoi gian cap nhat cuoi cung ISO-8601 UTC. |
-| `updated_by` | string | Dinh danh job da thay doi cuoi cung state (orchestrator hoac aggregation job id). |
+| `version` | number | Phi bản schema, ví dụ `1`. |
+| `issue` | number | Số issue gốc. |
+| `phase` | string | Phase SDLC: intake, requirements, design, security, implementation, test, review. |
+| `auto_step` | number | Bước hiện tại trong chuỗi role `/auto` (1-7). |
+| `solutions` | array | Một entry mới PR phương án.
+| `selected` | number hoặc null | Chỉ số solution đã chọn, hoặc null nếu chưa chọn. |
+| `combined_pr` | number hoặc null | Số PR kết hợp, hoặc null. |
+| `remediation` | object | Bộ làm lại mỗi solution được index theo branch/id. |
+| `updated_at` | string | Thời gian cập nhật cuối cùng ISO-8601 UTC. |
+| `updated_by` | string | Định danh job đã thay đổi cuối cùng state (orchestrator hoặc aggregation job id). |
 
 Moi entry `solutions[]`:
 
 | key | kieu | nghia |
 | --- | ---- | ----- |
-| `id` | number | Chi so solution, bat dau tu 1. |
-| `branch` | string | Nhanh `sdlc/issue-<n>/sol-<id>`. |
-| `pr` | number | So PR solution. |
+| `id` | number | Chỉ số solution, bắt đầu từ 1. |
+| `branch` | string | Nhánh `sdlc/issue-<n>/sol-<id>`. |
+| `pr` | number | Số PR solution. |
 | `status` | string | open / choosing / selected / rejected / combined / failed / gate-fail. |
-| `gate` | string | Ket qua gate: pending / pass / fail / not-run. |
-| `rounds` | number | So vong lam lai da chi tieu (gioi han boi `remediation_rounds`). |
+| `gate` | string | Kết quả gate: pending / pass / fail / not-run. |
+| `rounds` | number | Số vòng làm lại đã chỉ tiêu (giới hạn bởi `remediation_rounds`). |
 
 ## Luat
 
-- Chi nhan comment state hop le la comment duoc bot viet va chua marker dung
-  `<!-- sdlc-state: ... -->` voi body la doi tuong JSON.
-- Moi ghi state phai qua kiem tra JSON (parse va kiem tra truong schema).
-  Neu parse that hoac truong bat buoc bi thieu, coi state nhu khong hop le: fallback
-  doc tu labels + PR mo tren issue, bao loi state hong cho nguoi, va khong ghi
-  cho den khi state duoc sua.
-- Chi job orchestrator va job aggregation duoc cap nhat comment state.
-  Cac role job khong duoc cham no, de tranh tranh chung giua cac job matrix chay song song.
-- Tat ca thoi gian dung `updated_at` dang ISO-8601 UTC va `updated_by` ten job
-  da thay doi.
-- Mot comment state thay the comment truoc do (cung bot comment duoc sua tai chinh);
-  khong bao gio them nhieu comment state cung 1 issue.
+- Chỉ nhận comment state hợp lệ là comment được bot viết và chứa marker đúng
+  `<!-- sdlc-state: ... -->` với body là đối tượng JSON.
+- Mọi ghi state phải qua kiểm tra JSON (parse và kiểm tra trường schema).
+  Nếu parse thất hoặc trường bắt buộc bị thiếu, coi state như không hợp lệ: fallback
+  đọc từ labels + PR mở trên issue, báo lỗi state hỏng cho người, và không ghi
+  cho đến khi state được sửa.
+- Chỉ job orchestrator và job aggregation được cập nhật comment state.
+  Các role job không được chạm nó, để tránh xung đột giữa các job matrix chạy song song.
+- Tất cả thời gian dùng `updated_at` dạng ISO-8601 UTC và `updated_by` tên job
+  đã thay đổi.
+- Một comment state thay thế comment trước đó (cùng bot comment được sửa tại chính);
+  không bao giờ thêm nhiều comment state cùng 1 issue.

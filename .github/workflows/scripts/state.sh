@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# State JSON song trong marker mot dong tren comment bot duyien:
+# State JSON sống trong một dòng trên comment bot duyên:
 #   <!-- sdlc-state: {...} -->
-# Ghi chu: chi orchestrator/job tong hop duoc goi state_save/state_load
-# (tranh tran chung tren comment state duyien); script khong tu lock.
-# Yeu cau env: SDLC_ISSUE_NUMBER (so issue chua state comment), GITHUB_REPOSITORY, gh da auth.
+# Ghi chú: chỉ orchestrator/job tổng hợp được gọi state_save/state_load
+# (tránh trùng chung trên comment state duyên); script không tự lock.
+# Yêu cầu env: SDLC_ISSUE_NUMBER (số issue chưa state comment), GITHUB_REPOSITORY, gh đã auth.
 
-# jq filter: comment dau tien cua github-actions[bot] chua chua marker
+# jq filter: comment đầu tiên của github-actions[bot] chưa có marker
 _STATE_JQ='map(select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- sdlc-state:")))) | .[0]'
 
 _state_env() {
-  : "${SDLC_ISSUE_NUMBER:?SDLC_ISSUE_NUMBER (issue chua state comment) bat buoc}"
-  : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY bat buoc}"
+  : "${SDLC_ISSUE_NUMBER:?SDLC_ISSUE_NUMBER (issue chưa có state comment) bắt buộc}"
+  : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY bắt buộc}"
 }
 
 _state_comments() {
   gh api "repos/${GITHUB_REPOSITORY}/issues/${SDLC_ISSUE_NUMBER}/comments?per_page=100"
 }
 
-# In id comment bot chua marker, hoac trong.
+# In id comment bot chứa marker, hoặc không.
 state_comment_id() {
   _state_env
   local json id
@@ -31,8 +31,8 @@ state_comment_id() {
   printf '%s\n' "$id"
 }
 
-# Kiem tra schema toi thieu cua state JSON (theo state-contract.md).
-# Tra ve 0 neu hop le, 1 neu thieu/truong sai kieu.
+# Kiểm tra schema tối thiểu của state JSON (theo state-contract.md).
+# Trả về 0 nếu hợp lệ, 1 nếu thiếu/trường sai kiểu.
 _state_schema_valid() {
   local json="$1"
   jq -e '
@@ -57,7 +57,7 @@ _state_schema_valid() {
   ' >/dev/null 2>&1
 }
 
-# Trich JSON tu dong marker trong body; rc 1 neu khong co marker.
+# Trích JSON từ marker trong body; rc 1 nếu không có marker.
 _state_json_from_body() {
   local line s
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -71,46 +71,46 @@ _state_json_from_body() {
   return 1
 }
 
-# In state JSON ra stdout; exit 1 neu khong co comment hoac JSON hong (khong doan).
+# In state JSON ra stdout; exit 1 nếu không có comment hoặc JSON hỏng (không đoán).
 state_load() {
   _state_env
   local json body state
   if ! json=$(_state_comments); then
-    printf 'Loi: khong liet ke duoc comment cua issue %s\n' "$SDLC_ISSUE_NUMBER" >&2
+    printf 'Lỗi: không liệt kê được comment của issue %s\n' "$SDLC_ISSUE_NUMBER" >&2
     exit 1
   fi
   body=$(printf '%s' "$json" | jq -r "${_STATE_JQ}.body // empty" 2>/dev/null) || body=""
   if [[ -z "$body" ]]; then
-    # Fallback: doc lai tu labels + PR mo neu state comment bi xao/hong.
+    # Fallback: đọc lại từ labels + PR mở nếu state comment bị xao/hỏng.
     state_fallback
     return $?
   fi
   if ! state=$(_state_json_from_body "$body"); then
-    # Fallback: comment ton tai nhung khong co marker -> doc tu labels + PR.
+    # Fallback: comment tồn tại nhưng không có marker -> đọc từ labels + PR.
     state_fallback
     return $?
   fi
   if ! printf '%s' "$state" | jq . >/dev/null 2>&1; then
-    # Fallback: JSON hong -> doc tu labels + PR.
+    # Fallback: JSON hỏng -> đọc từ labels + PR.
     state_fallback
     return $?
   fi
-  # Validate JSON schema (Q11): neu schema khong hop le, coi nhu hong -> fallback.
+  # Validate JSON schema (Q11): nếu schema không hợp lệ, coi như hỏng -> fallback.
   if ! _state_schema_valid "$state"; then
-    printf 'Canh bao: state JSON khong khop schema SDLC, dung fallback labels + PR\n' >&2
+    printf 'Cảnh báo: state JSON không khớp schema SDLC, dùng fallback labels + PR\n' >&2
     state_fallback
     return $?
   fi
   printf '%s\n' "$state"
 }
 
-# Fallback neu state comment khong co/hong: tai toan JSON toi thieu tu labels + PR mo cua issue.
+# Fallback nếu state comment không có/hỏng: tải toàn JSON tối thiểu từ labels + PR mở của issue.
 state_fallback() { # -> JSON ra stdout
   local labels prs phase auto_step
   _state_env
   labels=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${SDLC_ISSUE_NUMBER}/labels?per_page=100" --jq '.[].name // empty' 2>/dev/null || true)
   prs=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${SDLC_ISSUE_NUMBER}/pulls?per_page=100" --jq '[.[] | {id:.number, branch:.head.ref, status:"open", gate:"pending", rounds:0}]' 2>/dev/null || echo '[]')
-  # Xac din phase tu label sdlc:* neu co.
+  # Xác định phase theo label sdlc:* nếu có.
   phase="intake"; auto_step=1
   if printf '%s' "$labels" | grep -qx 'sdlc:awaiting-selection'; then phase="selection"; auto_step=8; elif printf '%s' "$labels" | grep -qx 'sdlc:implementing'; then phase="implementation"; elif printf '%s' "$labels" | grep -qx 'sdlc:security-review'; then phase="security"; elif printf '%s' "$labels" | grep -qx 'sdlc:testing'; then phase="test"; elif printf '%s' "$labels" | grep -qx 'sdlc:ready-for-review'; then phase="review"; fi
   cat <<EOF
@@ -118,7 +118,7 @@ state_fallback() { # -> JSON ra stdout
 EOF
 }
 
-# Thay dong marker trong body bang marker moi, giu nguyen cac dong khac.
+# Thay dòng marker trong body bằng marker mới, giữ nguyên các dòng khác.
 _state_swap_marker() { # <body> <json>
   local line replaced=0
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -132,8 +132,8 @@ _state_swap_marker() { # <body> <json>
   (( replaced )) || return 1
 }
 
-# state_save <json_file_or_string>: PATCH comment cu neu co, khong co thi tao moi;
-# JSON hong thi tu choi ghi. Chi ghi comment do bot (github-actions[bot]) chua marker.
+# state_save <json_file_or_string>: PATCH comment cập nhật nếu có, không có thì tạo mới;
+# JSON hỏng thì chọn ghi. Chỉ ghi comment do bot (github-actions[bot]) có marker.
 state_save() {
   _state_env
   local input="$1" json comments cid body new_body
@@ -141,32 +141,32 @@ state_save() {
     input=$(cat "$input")
   fi
   if ! json=$(printf '%s' "$input" | jq -c . 2>/dev/null); then
-    printf 'Loi: JSON khong hop le, tu choi ghi state\n' >&2
+    printf 'Lỗi: JSON không hợp lệ, từ chối ghi state\n' >&2
     exit 1
   fi
-  # Validate schema truoc khi ghi (Q11).
+  # Validate schema trước khi ghi (Q11).
   if ! _state_schema_valid "$json"; then
-    printf 'Loi: state JSON khong khop schema SDLC, tu choi ghi\n' >&2
+    printf 'Lỗi: state JSON không khớp schema SDLC, từ chối ghi\n' >&2
     exit 1
   fi
   if ! comments=$(_state_comments); then
-    printf 'Loi: khong liet ke duoc comment cua issue %s\n' "$SDLC_ISSUE_NUMBER" >&2
+    printf 'Lỗi: không liệt kê được comment của issue %s\n' "$SDLC_ISSUE_NUMBER" >&2
     exit 1
   fi
   cid=$(printf '%s' "$comments" | jq -r "${_STATE_JQ}.id // empty" 2>/dev/null) || cid=""
   if [[ -n "$cid" ]]; then
     body=$(printf '%s' "$comments" | jq -r "${_STATE_JQ}.body // empty" 2>/dev/null) || body=""
     if ! new_body=$(_state_swap_marker "$body" "$json"); then
-      printf 'Loi: state comment %s khong con dong marker\n' "$cid" >&2
+      printf 'Lỗi: state comment %s không còn marker\n' "$cid" >&2
       exit 1
     fi
     if ! gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${cid}" -f body="$new_body" >/dev/null; then
-      printf 'Loi: khong cap nhat duoc state comment %s\n' "$cid" >&2
+      printf 'Lỗi: không cập nhật được state comment %s\n' "$cid" >&2
       exit 1
     fi
   else
     if ! gh api "repos/${GITHUB_REPOSITORY}/issues/${SDLC_ISSUE_NUMBER}/comments" -f body="<!-- sdlc-state:${json}-->" >/dev/null; then
-      printf 'Loi: khong tao duoc state comment\n' >&2
+      printf 'Lỗi: không tạo được state comment\n' >&2
       exit 1
     fi
   fi

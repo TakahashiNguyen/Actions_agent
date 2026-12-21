@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 #
-# commands.sh — Phan tich & validate 12 lenh SDLC (/po, /architect, …, /help).
-# Duoc source boi job parse va dispatch trong sdlc-dispatcher.yml.
-# Khong in secret/token/API key. Tat ca tuong tac ghi (gh) do caller thuc hien.
+# commands.sh — Phân tích & validate 12 lệnh SDLC (/po, /architect, …, /help).
+# Được source bởi job parse và dispatch trong sdlc-dispatcher.yml.
+# Không in secret/token/API key. Tất cả tương tác ghi (gh) do caller thực hiện.
 #
 
-# Danh sach 12 lenh hop le (lowercase).
+# Danh sách 12 lệnh hợp lệ (lowercase).
 VALID_COMMANDS=(
   /po /architect /security /devops /dev /tester /qa /auto
   /choose /combine /new /help
 )
 
-# Tra ve lenh dau tien tim thay tren mot line (bat dau boi '/', sau khi trim),
-# dang chu thuong. Tra ve rc=1 neu khong co line nao bat dau boi /.
+# Tra về lệnh đầu tiên tìm thấy trên một line (bắt đầu bởi '/', sau khi trim),
+# dạng chữ thường. Trả về rc=1 nếu không có line nào bắt đầu bởi /.
 parse_command() {
   local body="$1" line cmd
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -26,8 +26,8 @@ parse_command() {
   return 1
 }
 
-# Trich phan argument tren line chua lenh (sau ten lenh), dung cho /choose /combine /new.
-# Tra ve chuoi argument (co the rong), rc=0.
+# Trích phần argument trên line chứa lệnh (sau tên lệnh), dùng cho /choose /combine /new.
+# Trả về chuỗi argument (có thể rỗng), rc=0.
 command_arg() {
   local body="$1" cmd="$2" line trimmed rest
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -42,7 +42,7 @@ command_arg() {
   return 0
 }
 
-# Kiem tra cmd co trong danh sach 12 lenh. rc=0 hop le; rc=1 + in loi/goi y neu khong.
+# Kiểm tra cmd có trong danh sách 12 lệnh. rc=0 hợp lệ; rc=1 + in lỗi/gợi ý nếu không.
 validate_command() {
   local cmd="$1" v ok=1
   for v in "${VALID_COMMANDS[@]}"; do
@@ -51,43 +51,43 @@ validate_command() {
   if [[ $ok -eq 0 ]]; then
     return 0
   fi
-  printf 'Lenh khong hop le: %s\n' "$cmd"
-  printf 'Cac lenh ho tro: /po, /architect, /security, /devops, /dev, /tester, /qa, /auto, /choose <n>, /combine <n>+<m>, /new [ye tuong], /help.\n'
-  printf 'Goi y: kiem tra lai dau gach chieu "/" o dau dong va ten lenh (khong phan biet hoa thuong). Goi /help de xem bang lenh day du.\n'
+  printf 'Lệnh không hợp lệ: %s\n' "$cmd"
+  printf 'Các lệnh hỗ trợ: /po, /architect, /security, /devops, /dev, /tester, /qa, /auto, /choose <n>, /combine <n>+<m>, /new [ý tưởng], /help.\n'
+  printf 'Gợi ý: kiểm tra lại dấu gạch chéo "/" ở đầu dòng và tên lệnh (không phân biệt hoa thường). Gọi /help để xem bảng lệnh đầy đủ.\n'
   return 1
 }
 
-# In bang lenh day du (dung cho /help).
+# In bảng lệnh đầy đủ (dùng cho /help).
 command_help() {
   cat <<'EOF'
-Danh sach lenh SDLC (go vao comment issue, khong phan biet hoa thuong, phai bat dau dong):
-  /po              - Chot yeu cau san pham (pha PO)
-  /architect       - Thiet ke kien truc (pha Architect)
-  /security        - Ra soat bao mat (pha Security)
-  /devops          - Xac dinh stack va tao/cap nhat CI (pha DevOps)
-  /dev             - Trien khai code solution (pha Dev)
-  /tester          - Viet va chay test (pha Tester)
-  /qa              - Review chat luong PR (pha QA)
-  /auto            - Chay toan luong PO->...->QA, dung cho chon solution
-  /auto --auto-pick - Bo qua cho chon, chon phuong an khuyen nghiep va chay tiep
-  /choose <n>      - Giu PR phuong an n, dong cac PR phuong an khac, khong auto-merge
-  /combine <n>+<m> - Tao PR ket hop n va m (branch sdlc/issue-<N>/combined), chay test/lint/review, dong PR cu
-  /new [ye tuong]  - Tao solution thu 4 (ye tuong nguoi dung, hoac agent de xua neu de trong)
-  /help            - Hien thi bang lenh nay
-Luu note: chi nguoi co quyen write (OWNER/MEMBER/COLLABORATOR) moi kich hoat lenh.
+Danh sách lệnh SDLC (gõ vào comment issue, không phân biệt hoa thuong, phải bắt đầu dòng):
+  /po              - Chốt yêu cầu sản phẩm (pha PO)
+  /architect       - Thiết kế kiến trúc (pha Architect)
+  /security        - Ra soát bảo mật (pha Security)
+  /devops          - Xác định stack và tạo/cập nhật CI (pha DevOps)
+  /dev             - Triển khai code solution (pha Dev)
+  /tester          - Viết và chạy test (pha Tester)
+  /qa              - Review chat lượng PR (pha QA)
+  /auto            - Chạy toàn luồng PO->...->QA, dùng cho chọn solution
+  /auto --auto-pick - Bỏ qua chọn, chọn phương án khuyến nghị và chạy tiếp
+  /choose <n>      - Giữ PR phương án n, đóng các PR phương án khác, không auto-merge
+  /combine <n>+<m> - Tạo PR kết hợp n và m (branch sdlc/issue-<N>/combined), chạy test/lint/review, đóng PR cũ
+  /new [ý tưởng]   - Tạo solution thứ 4 (ý tưởng người dùng, hoặc agent để xóa nếu để trống)
+  /help            - Hiển thị bảng lệnh này
+Ghi chú: chỉ người có quyền write (OWNER/MEMBER/COLLABORATOR) mới kích hoạt lệnh.
 EOF
 }
 
-# Quyen write cua tac gia comment: admin/maintain/write -> duoc phep.
+# Quyền viết của tác giả comment: admin/maintain/write -> được phép.
 author_permission() {
   local user="$1"
   gh api "repos/${GITHUB_REPOSITORY}/collaborators/${user}/permission" --jq .permission 2>/dev/null || {
-    printf 'Loi: khong lay duoc quyen cho %s\n' "$user" >&2
+    printf 'Lỗi: không lấy được quyền cho %s\n' "$user" >&2
     exit 1
   }
 }
 
-# Exit 0 neu user co quyen write (OWNER/MEMBER/COLLABORATOR).
+# Exit 0 nếu user có quyền write (OWNER/MEMBER/COLLABORATOR).
 is_write_user() {
   local user="$1" perm
   perm=$(author_permission "$user") || return 1
