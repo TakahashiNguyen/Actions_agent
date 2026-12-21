@@ -46,14 +46,14 @@ _state_schema_valid() {
     (.remediation | type == "object") and
     (.updated_at | type == "string") and
     (.updated_by | type == "string") and
-    (all(.solutions[]; (
+    (.solutions | map(
       (.id | type == "number") and
       (.branch | type == "string") and
       (.pr | type == "number") and
       (.status | type == "string") and
       (.gate | type == "string") and
       (.rounds | type == "number")
-    )))
+    ) | all)
   ' >/dev/null 2>&1
 }
 
