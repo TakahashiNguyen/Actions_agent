@@ -71,12 +71,30 @@ _load_context() {
   printf '%s\n' "$context"
 }
 
+# Đảm bảo Claude Code CLI đã cài; nếu chưa thì cài qua npm.
+_ensure_claude_cli() {
+  if command -v claude >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! command -v npm >/dev/null 2>&1; then
+    printf 'Lỗi: npm không tồn tại, không thể cài @anthropic-ai/claude-code\n' >&2
+    return 1
+  fi
+  printf 'Đang cài @anthropic-ai/claude-code (npm) vì lệnh claude chưa tồn tại\n' >&2
+  npm install -g @anthropic-ai/claude-code >/dev/null 2>&1 || {
+    printf 'Lỗi: cài @anthropic-ai/claude-code thất bại\n' >&2
+    return 1
+  }
+}
+
 # Gọi Claude Code CLI cho role.
 # Tham số: <role> <user_input>
 # Trả về exit code của CLI.
 invoke_claude() {
   local role="$1"
   local user_input="$2"
+
+  _ensure_claude_cli || return 1
 
   local model timeout turns
   model=$(_role_model "$role")
