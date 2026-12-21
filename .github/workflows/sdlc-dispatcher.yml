@@ -355,8 +355,23 @@ jobs:
           source "${SCRIPTS_DIR}/commands.sh"
           case "$CMD" in
             /po)
-              # Save state ban đầu phase intake
-              echo '{"version":1,"issue":${{ env.ISSUE }},"phase":"intake","auto_step":1,"solutions":[],"selected":null,"combined_pr":null,"remediation":{},"updated_at":"${{ github.event.comment.created_at }}","updated_by":"dispatch"}' > /tmp/state.json
+              # Tạo state JSON qua jq (đúng cú pháp, validate trước khi lưu)
+              ISSUE_NUM="${{ env.ISSUE }}"; ISSUE_NUM="${ISSUE_NUM:-0}"
+              UPDATED_AT="${{ github.event.comment.created_at }}"; UPDATED_AT="${UPDATED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+              jq -n --argjson issue "$ISSUE_NUM" --arg phase intake --argjson auto_step 1 \
+                    --arg updated_at "$UPDATED_AT" --arg updated_by dispatch \
+                    '{
+                      version: 1,
+                      issue: $issue,
+                      phase: $phase,
+                      auto_step: $auto_step,
+                      solutions: [],
+                      selected: null,
+                      combined_pr: null,
+                      remediation: {},
+                      updated_at: $updated_at,
+                      updated_by: $updated_by
+                    }' > /tmp/state.json
               source "${SCRIPTS_DIR}/state.sh"
               state_save /tmp/state.json
 
