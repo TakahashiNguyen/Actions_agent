@@ -339,6 +339,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CMD: ${{ needs.parse.outputs.command }}
       ISSUE: ${{ needs.parse.outputs.issue_number }}
+      SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
       COMMENT_BODY: ${{ github.event.comment.body || '' }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
