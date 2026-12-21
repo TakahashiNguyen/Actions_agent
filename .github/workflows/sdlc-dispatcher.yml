@@ -386,13 +386,11 @@ jobs:
               source "${SCRIPTS_DIR}/state.sh"
               CID=$(state_comment_id | tr -d '\r\n')
               STATE_JSON=$(jq -c . /tmp/state.json)
-<<<<<<< HEAD
               COMMENT_BODY=$(printf '%s\n\n<!-- sdlc-state:%s-->\n' "$OUTPUT" "$STATE_JSON")
               if [[ -n "$CID" ]]; then
                 gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${CID}" -f body="$COMMENT_BODY" >/dev/null
               else
                 gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUM}/comments" -f body="$COMMENT_BODY" >/dev/null
-              fi
               fi
               ;;
             /architect)
