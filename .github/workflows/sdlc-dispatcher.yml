@@ -177,6 +177,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Run intake role
         env:
           SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
@@ -214,6 +219,11 @@ jobs:
       # Nếu provider bị rate limit 429, hạ trực tiếp số này xuống 1 hoặc 2.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Read max_parallel from config
         id: cfg
@@ -342,12 +352,19 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CMD: ${{ needs.parse.outputs.command }}
       ISSUE: ${{ needs.parse.outputs.issue_number }}
+      SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
       COMMENT_BODY: ${{ github.event.comment.body || '' }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+
+      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Handle command
         id: handle
@@ -356,7 +373,43 @@ jobs:
           source "${SCRIPTS_DIR}/commands.sh"
           case "$CMD" in
             /po)
-              echo "Bắt đầu pha PO: phân tích yêu cầu sản phẩm cho issue ${ISSUE}."
+              # Tạo state JSON qua jq (đúng cú pháp, validate trước khi lưu)
+              ISSUE_NUM="${{ env.ISSUE }}"; ISSUE_NUM="${ISSUE_NUM:-0}"
+              UPDATED_AT="${{ github.event.comment.created_at }}"; UPDATED_AT="${UPDATED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+              jq -n --argjson issue "$ISSUE_NUM" --arg phase intake --argjson auto_step 1 \
+                    --arg updated_at "$UPDATED_AT" --arg updated_by dispatch \
+                    '{
+                      version: 1,
+                      issue: $issue,
+                      phase: $phase,
+                      auto_step: $auto_step,
+                      solutions: [],
+                      selected: null,
+                      combined_pr: null,
+                      remediation: {},
+                      updated_at: $updated_at,
+                      updated_by: $updated_by
+                    }' > /tmp/state.json
+
+              # Gọi Claude role PO để phân tích yêu cầu sản phẩm
+              INPUT="Issue #${ISSUE}: ${{ github.event.comment.body || '' }}"
+              if ! OUTPUT=$(bash "${SCRIPTS_DIR}/claude-invoke.sh" "po" "$INPUT" 2>&1); then
+                echo "::error::Role PO thất bại: ${OUTPUT}"
+                exit 1
+              fi
+
+              # Gộp phản hồi grilling + marker state vào 1 comment duy nhất.
+              # Nếu đã có comment state (từ job trước), PATCH comment đó;
+              # không thì tạo comment mới. Tránh tạo 2 comment riêng biệt.
+              source "${SCRIPTS_DIR}/state.sh"
+              CID=$(state_comment_id | tr -d '\r\n')
+              STATE_JSON=$(jq -c . /tmp/state.json)
+              COMMENT_BODY=$(printf '%s\n\n<!-- sdlc-state:%s-->\n' "$OUTPUT" "$STATE_JSON")
+              if [[ -n "$CID" ]]; then
+                gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${CID}" -f body="$COMMENT_BODY" >/dev/null
+              else
+                gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUM}/comments" -f body="$COMMENT_BODY" >/dev/null
+              fi
               ;;
             /architect)
               echo "Bắt đầu pha Architect: thiết kế kiến trúc cho issue ${ISSUE}."

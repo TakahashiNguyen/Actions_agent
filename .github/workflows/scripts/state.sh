@@ -35,7 +35,7 @@ state_comment_id() {
 # Trả về 0 nếu hợp lệ, 1 nếu thiếu/trường sai kiểu.
 _state_schema_valid() {
   local json="$1"
-  jq -e '
+  printf '%s' "$json" | jq -e '
     (.version | type == "number") and
     (.issue | type == "number") and
     (.phase | type == "string") and
@@ -46,14 +46,7 @@ _state_schema_valid() {
     (.remediation | type == "object") and
     (.updated_at | type == "string") and
     (.updated_by | type == "string") and
-    (all(.solutions[]; (
-      (.id | type == "number") and
-      (.branch | type == "string") and
-      (.pr | type == "number") and
-      (.status | type == "string") and
-      (.gate | type == "string") and
-      (.rounds | type == "number")
-    )))
+    (.solutions | reduce .[] as $s (true; . and (($s.id | type == "number") and ($s.branch | type == "string") and ($s.pr | type == "number") and ($s.status | type == "string") and ($s.gate | type == "string") and ($s.rounds | type == "number"))))
   ' >/dev/null 2>&1
 }
 
@@ -139,6 +132,10 @@ state_save() {
   local input="$1" json comments cid body new_body
   if [[ -f "$input" ]]; then
     input=$(cat "$input")
+  elif [[ -n "$input" && ! "$input" =~ ^[[:space:]]*\{ ]]; then
+    # Đường dẫn file nhưng file không tồn tại (không phải chuỗi JSON thô)
+    printf 'Lỗi: không tìm thấy file state %s\n' "$input" >&2
+    exit 1
   fi
   if ! json=$(printf '%s' "$input" | jq -c . 2>/dev/null); then
     printf 'Lỗi: JSON không hợp lệ, từ chối ghi state\n' >&2
