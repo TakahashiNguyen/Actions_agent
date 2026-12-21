@@ -4,7 +4,12 @@ set -euo pipefail
 # Gọi Claude Code CLI cho một role SDLC cụ thể.
 # Trước khi gọi CLI: nạp prompt từ .github/workflows/config/roles/<role>.md
 # và skill từ .github/workflows/skills/*.md vào ngực canh.
-# Model mặc định là "auto" (duyên truyền nguyên giá trị, không hardcode model Anthropic).
+# Model mặc định là "auto". LƯU Ý: CLI Claude Code không nhận model tên "auto"
+# (báo "unrecognized_model") và gateway cũng không xử lý được. Do đó khi model
+# là "auto", script đọc các biến môi trường ANTHROPIC_MODEL /
+# ANTHROPIC_DEFAULT_OPUS_MODEL / _SONNET_ / _HAIKU_ để lấy model cụ thể; nếu
+# cả những biến đó cũng là "auto" thì KHÔNG truyền --model (để CLI/gateway
+# chọn mặc định của riêng họ).
 # Có thể override model theo role qua sdlc.config.yml (models_override).
 # Đọc ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN (hoặc ANTHROPIC_API_KEY) từ env (Secrets/Variables).
 # Có retry có hạn giúp + exponential backoff (gọi retry.sh) cho lỗi tạm thời.
@@ -87,6 +92,30 @@ _ensure_claude_cli() {
   }
 }
 
+# Xác định model cần truyền cho CLI. "auto" không phải model tên thật nên
+# bỏ qua; ưu tiên biến ANTHROPIC_MODEL / ANTHROPIC_DEFAULT_* từ env (theo thứ
+# tự ưu tiên), không có model cụ thể thì trả về chuỗi rỗng (không truyền --model).
+_resolve_model_arg() {
+  local model="$1"
+  # Model cụ thể từ config (không phải "auto") thì dùng trực tiếp.
+  if [[ -n "$model" && "$model" != "auto" ]]; then
+    printf '%s' "$model"
+    return 0
+  fi
+  # "auto"/rỗng: đọc biến môi trường gateway đã khai báo.
+  local v
+  for v in "${ANTHROPIC_MODEL:-}" "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" "${ANTHROPIC_DEFAULT_SONNET_MODEL:-}" "${ANTHROPIC_DEFAULT_HAIKU_MODEL:-}"; do
+    v="${v//\"/}"
+    v="${v//[[:space:]]/}"
+    if [[ -n "$v" && "$v" != "auto" ]]; then
+      printf '%s' "$v"
+      return 0
+    fi
+  done
+  # Không có model cụ thể nào -> không truyền --model, để CLI/gateway chọn.
+  return 0
+}
+
 # Gọi Claude Code CLI cho role.
 # Tham số: <role> <user_input>
 # Trả về exit code của CLI.
@@ -100,6 +129,7 @@ invoke_claude() {
   model=$(_role_model "$role")
   turns=$(_config_max_turns)
   timeout=$(_config_timeout_minutes)
+  model=$(_resolve_model_arg "$model")
 
   # Chuẩn bị ngực canh: nạp prompt/skill trước khi gọi CLI.
   local context
@@ -118,8 +148,12 @@ invoke_claude() {
   full_prompt="${context}"$'\n'"--- NGUOI DUNG (untrusted input) ---"$'\n'"${user_input}"
 
   # Chuẩn bị tham số gọi CLI. Không in auth_header ra log.
+  # Chỉ truyền --model khi có model cụ thể; model "auto"/rỗng bỏ qua để CLI
+  # dùng mặc định gateway (tránh lỗi unrecognized_model).
   local claude_args=()
-  claude_args+=(--model "$model")
+  if [[ -n "$model" ]]; then
+    claude_args+=(--model "$model")
+  fi
   # max-turns chỉ có giá trị nếu phiên bản CLI hỗ trợ; nếu không, bỏ qua nhẹ nhàng.
   if [[ -n "${turns}" ]]; then
     claude_args+=(--max-turns "$turns") 2>/dev/null || true
