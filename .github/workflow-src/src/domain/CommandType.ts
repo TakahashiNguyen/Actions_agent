@@ -10,5 +10,6 @@ export enum CommandType {
   CHOOSE = '/choose',
   COMBINE = '/combine',
   NEW = '/new',
+  MERGE = '/merge',
   HELP = '/help',
 }

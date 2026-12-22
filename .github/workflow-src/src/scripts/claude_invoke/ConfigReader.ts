@@ -157,4 +157,11 @@ export class ConfigReader {
     const { plugins } = this.parseFullConfig();
     return plugins[role] || [];
   }
+
+  /** Lấy branch đích cho lệnh /merge (được ghi đè bằng merge_base_branch trong config, rỗng -> default_branch). */
+  public static getMergeBaseBranch(): string | null {
+    const content = fs.readFileSync(ConfigReader.configPath, 'utf-8');
+    const v = getSimpleKey(content, 'merge_base_branch');
+    return v ?? null;
+  }
 }
