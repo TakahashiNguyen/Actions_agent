@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Command, CommandSchema } from '../../src/domain/Command';
+import { Command, CommandSchema } from '../../src/scripts/commands';
 import { CommandType } from '../../src/domain/CommandType';
 
 describe('Command', () => {

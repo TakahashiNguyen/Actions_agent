@@ -9,11 +9,7 @@ export default defineConfig({
       include: ['src/**/*.ts'],
       // cli.ts: entrypoint (mock env chạy thủ công); self_check.ts: CI chạy
       // trực tiếp trên dist; index.ts: barrel re-export, không có logic.
-      exclude: [
-        'src/cli.ts',
-        'src/**/self_check.ts',
-        'src/**/index.ts',
-      ],
+      exclude: ['src/cli.ts', 'src/**/self_check.ts', 'src/**/index.ts'],
       reporter: ['text', 'lcov'],
       thresholds: {
         lines: 80,
