@@ -14,8 +14,8 @@ import { StatePhase } from './scripts/state';
  * dispatcher: stage-artifact, fork-check, protected-paths, intake, run-roles,
  * aggregate-save, combine, notify). SdlcCli kế thừa cả hai và giữ dispatcher
  * + các lệnh cần nhiều bước (handle-command, merge).
- * CI: job `build` compile TypeScript (tsc), các job khác download artifact
- * dist và chạy `node .github/workflow-src/dist/cli.js <command>`.
+ * CI: job `build` bundle TypeScript (rollup) thành dist/cli.bundle.js, các job
+ * khác download artifact và chạy `node dist/cli.bundle.js <command>`.
  */
 export class SdlcCli extends JobCommands {
   async main(argv: string[]): Promise<void> {
