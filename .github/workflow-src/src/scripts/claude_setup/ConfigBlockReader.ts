@@ -15,8 +15,7 @@ export class ConfigBlockReader {
   private readonly configFile: string;
 
   constructor(props: ConfigBlockReaderProps = {}) {
-    this.configFile =
-      props.configFile ?? '.github/workflows/config/sdlc.config.yml';
+    this.configFile = props.configFile ?? '.github/config/sdlc.config.yml';
   }
 
   readBlock(key: string, role: string): string {

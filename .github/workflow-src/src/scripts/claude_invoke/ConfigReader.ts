@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const CONFIG_FILE = '.github/workflows/config/sdlc.config.yml';
+const CONFIG_FILE = '.github/config/sdlc.config.yml';
 
 export interface ConfigReaderConfig {
   defaultModel: string;

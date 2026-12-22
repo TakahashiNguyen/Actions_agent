@@ -63,7 +63,7 @@ try {
 } finally {
   ConfigReader.configPath = path.resolve(
     process.cwd(),
-    '.github/workflows/config/sdlc.config.yml',
+    '.github/config/sdlc.config.yml',
   );
   cleanup();
 }
