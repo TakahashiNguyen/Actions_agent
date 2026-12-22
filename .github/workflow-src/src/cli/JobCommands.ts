@@ -78,6 +78,81 @@ async function materializeSymlinks(dir: string): Promise<void> {
   }
 }
 
+/**
+ * pnpm không hoist transitive dep lên node_modules cấp cao nhất
+ * (ví dụ @octokit/core chỉ nằm trong .pnpm store). Quét đệ quy toàn bộ
+ * .pnpm store, copy mỗi package theo `name` duy nhất vào
+ * runtime/node_modules/, rồi materialize symlinks lồng. Điều này làm artifact
+ * hoàn toàn self-contained, không cần .pnpm store trên runner.
+ */
+async function copyTransitiveDeps(stageNodeModules: string): Promise<void> {
+  const pnpmStore = path.join('.github/workflow-src/node_modules/.pnpm');
+  const copied = new Set<string>();
+  async function walk(dir: string): Promise<void> {
+    let entries: string[];
+    try {
+      entries = await fs.promises.readdir(dir);
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry);
+      let stat: fs.Stats;
+      try {
+        stat = await fs.promises.stat(full);
+      } catch {
+        continue;
+      }
+      if (stat.isSymbolicLink()) {
+        let target: string;
+        try {
+          target = await fs.promises.readlink(full);
+        } catch {
+          continue;
+        }
+        const abs = path.resolve(dir, target);
+        try {
+          stat = await fs.promises.stat(abs);
+        } catch {
+          continue;
+        }
+        if (stat.isDirectory()) {
+          await walk(abs);
+        }
+        continue;
+      }
+      if (stat.isDirectory()) {
+        const pkgJsonPath = path.join(full, 'package.json');
+        let pkgJson: { name?: string } | null = null;
+        try {
+          pkgJson = JSON.parse(await fs.promises.readFile(pkgJsonPath, 'utf8'));
+        } catch {
+          /* không phải package */
+        }
+        if (
+          pkgJson !== null &&
+          pkgJson.name !== undefined &&
+          !copied.has(pkgJson.name)
+        ) {
+          copied.add(pkgJson.name);
+          const dest = path.join(stageNodeModules, pkgJson.name);
+          try {
+            await fs.promises.access(dest);
+            continue;
+          } catch {
+            /* copy xuống dưới */
+          }
+          await fs.promises.cp(full, dest, { recursive: true });
+          await materializeSymlinks(dest);
+          continue;
+        }
+        await walk(full);
+      }
+    }
+  }
+  await walk(pnpmStore);
+}
+
 export class JobCommands extends CliCommands {
   /** Job build: stage dist + node_modules thành 1 thư mục cho upload-artifact. */
   async stageArtifact(): Promise<void> {
@@ -100,6 +175,9 @@ export class JobCommands extends CliCommands {
     // Materialize mọi symlink còn sót lại bên trong package folder (pnpm tạo
     // symlink lồng cho transitive dep) để artifact chạy độc lập.
     await materializeSymlinks(path.join(stage, 'node_modules'));
+    // Copy transitive dep (ví dụ @octokit/core) từ .pnpm store vào
+    // runtime/node_modules để artifact hoàn toàn self-contained.
+    await copyTransitiveDeps(path.join(stage, 'node_modules'));
     console.log(`::notice::Đã stage runtime artifact vào ${stage}.`);
   }
 
