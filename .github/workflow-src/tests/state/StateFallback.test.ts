@@ -1,23 +1,36 @@
 import { describe, expect, it } from 'vitest';
 
+import type { GhApiLike } from '../../src/scripts/state/GhApiClient';
 import { StateFallback } from '../../src/scripts/state/StateFallback';
 
 const makeGh = (
-  overrides: Partial<{
-    listLabels: (repository: string, issueNumber: number) => Promise<string>;
-    listPulls: (repository: string, issueNumber: number) => Promise<string>;
-  }> = {},
-) => {
+  overrides: Partial<
+    Pick<
+      GhApiLike,
+      | 'listLabels'
+      | 'listPulls'
+      | 'listComments'
+      | 'createComment'
+      | 'updateComment'
+    >
+  > = {},
+): GhApiLike => {
   const listLabels = overrides.listLabels ?? (async () => '');
   const listPulls = overrides.listPulls ?? (async () => '[]');
-  return { listLabels, listPulls };
+  return {
+    listLabels,
+    listPulls,
+    listComments: overrides.listComments ?? (async () => '[]'),
+    createComment: overrides.createComment ?? (async () => {}),
+    updateComment: overrides.updateComment ?? (async () => {}),
+  };
 };
 
 describe('StateFallback', () => {
   describe('build', () => {
     it('mặc định phase intake, auto_step 1', async () => {
       const gh = makeGh();
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('intake');
       expect(state.auto_step).toBe(1);
@@ -28,7 +41,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => 'sdlc:awaiting-selection',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('awaiting-selection');
       expect(state.auto_step).toBe(8);
@@ -38,7 +51,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => 'sdlc:implementing',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('implementation');
     });
@@ -47,7 +60,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => 'sdlc:security-review',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('security');
     });
@@ -56,7 +69,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => 'sdlc:testing',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('test');
     });
@@ -65,7 +78,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => 'sdlc:ready-for-review',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('review');
     });
@@ -74,7 +87,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => 'sdlc:testing\nsdlc:implementing',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('implementation');
     });
@@ -83,7 +96,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => '',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('intake');
     });
@@ -92,7 +105,7 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listLabels: async () => '  sdlc:testing  \n\nsdlc:implementing',
       });
-      const fb = new StateFallback(gh as any);
+      const fb = new StateFallback(gh);
       const state = await fb.build('owner/repo', 1);
       expect(state.phase).toBe('implementation');
     });
@@ -119,9 +132,9 @@ describe('StateFallback', () => {
             },
           ]),
       });
-      const fb = new StateFallback(gh as any);
-      const solutions = await (fb as any).readSolutions('owner/repo', 1);
-      expect(solutions).toEqual([
+      const fb = new StateFallback(gh);
+      const state = await fb.build('owner/repo', 1);
+      expect(state.solutions).toEqual([
         {
           id: 3,
           branch: 'feature/a',
@@ -143,16 +156,16 @@ describe('StateFallback', () => {
 
     it('JSON không hợp lệ -> mảng rỗng', async () => {
       const gh = makeGh({ listPulls: async () => 'not json' });
-      const fb = new StateFallback(gh as any);
-      const solutions = await (fb as any).readSolutions('owner/repo', 1);
-      expect(solutions).toEqual([]);
+      const fb = new StateFallback(gh);
+      const state = await fb.build('owner/repo', 1);
+      expect(state.solutions).toEqual([]);
     });
 
     it('JSON không phải mảng -> mảng rỗng', async () => {
       const gh = makeGh({ listPulls: async () => '{"not":"array"}' });
-      const fb = new StateFallback(gh as any);
-      const solutions = await (fb as any).readSolutions('owner/repo', 1);
-      expect(solutions).toEqual([]);
+      const fb = new StateFallback(gh);
+      const state = await fb.build('owner/repo', 1);
+      expect(state.solutions).toEqual([]);
     });
   });
 });

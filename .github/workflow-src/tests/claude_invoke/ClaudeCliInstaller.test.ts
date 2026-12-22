@@ -27,17 +27,17 @@ describe('ClaudeCliInstaller', () => {
 
   describe('hasAuth', () => {
     it('false khi không có credential nào', () => {
-      expect((ClaudeCliInstaller as any).hasAuth()).toBe(false);
+      expect(ClaudeCliInstaller.hasAuth()).toBe(false);
     });
 
     it('true khi có ANTHROPIC_AUTH_TOKEN', () => {
       process.env.ANTHROPIC_AUTH_TOKEN = 'tok-1';
-      expect((ClaudeCliInstaller as any).hasAuth()).toBe(true);
+      expect(ClaudeCliInstaller.hasAuth()).toBe(true);
     });
 
     it('true khi có ANTHROPIC_API_KEY', () => {
       process.env.ANTHROPIC_API_KEY = 'sk-1';
-      expect((ClaudeCliInstaller as any).hasAuth()).toBe(true);
+      expect(ClaudeCliInstaller.hasAuth()).toBe(true);
     });
   });
 

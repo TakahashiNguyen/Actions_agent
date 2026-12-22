@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ClaudeSetupOrchestrator } from '../../src/scripts/claude_setup/ClaudeSetupOrchestrator';
-import { ConfigBlockReader } from '../../src/scripts/claude_setup/ConfigBlockReader';
-import { PluginInstaller } from '../../src/scripts/claude_setup/PluginInstaller';
-import { SkillChecker } from '../../src/scripts/claude_setup/SkillChecker';
 
 const readerImpl = { readPlugins: vi.fn(), readSkills: vi.fn() };
 const installerImpl = { install: vi.fn() };

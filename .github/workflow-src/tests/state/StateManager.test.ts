@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import type * as fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GhApiLike } from '../../src/scripts/state/GhApiClient';
@@ -6,7 +7,7 @@ import { StateManager } from '../../src/scripts/state/StateManager';
 import type { StateProps } from '../../src/scripts/state/StateModels';
 
 vi.mock('node:fs', async importOriginal => {
-  const actual = await importOriginal<typeof import('node:fs')>();
+  const actual = await importOriginal<typeof fs>();
   return {
     ...actual,
     existsSync: vi.fn(() => false),
@@ -45,7 +46,7 @@ const makeGh = (
     createComment: overrides.createComment ?? vi.fn(async () => {}),
     updateComment: overrides.updateComment ?? vi.fn(async () => {}),
     prHeadRepo: vi.fn(async () => ''),
-  } as unknown as GhApiLike;
+  };
 };
 
 const envBackup = { ...process.env };

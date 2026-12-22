@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { JobCommands, isProtected } from '../../src/cli/JobCommands';
+import type * as stateModule from '../../src/scripts/state';
 
 const fsMocks = vi.hoisted(() => ({
   appendFileSync: vi.fn(),
@@ -88,8 +89,7 @@ vi.mock('../../src/scripts/claude_invoke', () => {
 });
 
 vi.mock('../../src/scripts/state', async importOriginal => {
-  const actual =
-    await importOriginal<typeof import('../../src/scripts/state')>();
+  const actual = await importOriginal<typeof stateModule>();
   const { stateLoad, stateSave, postWithState } = mocks;
   class StateManager {
     stateLoad = stateLoad;

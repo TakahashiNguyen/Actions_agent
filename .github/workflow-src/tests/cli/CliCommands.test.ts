@@ -1,4 +1,3 @@
-import * as fs from 'fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -316,7 +315,6 @@ describe('CliCommands pure methods', () => {
 
   it('aggregate: success → AWAITING_SELECTION, failure → INTAKE, ghi file out', () => {
     const writeFile = fsMocks.writeFileSync;
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     cmd.aggregate([
       'node',
       'cli',

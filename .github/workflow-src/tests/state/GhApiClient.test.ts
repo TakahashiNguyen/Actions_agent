@@ -1,3 +1,4 @@
+import type * as OctokitRest from '@octokit/rest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GhApiClient } from '../../src/scripts/state/GhApiClient';
@@ -22,8 +23,7 @@ const holder = vi.hoisted(() => ({
 }));
 
 vi.mock('@octokit/rest', async () => {
-  const actual =
-    await vi.importActual<typeof import('@octokit/rest')>('@octokit/rest');
+  const actual = await vi.importActual<typeof OctokitRest>('@octokit/rest');
   return {
     ...actual,
     Octokit: class {

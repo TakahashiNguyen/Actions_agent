@@ -321,8 +321,7 @@ export class JobCommands extends CliCommands {
     const deadline = Date.now() + COMBINE_TIMEOUT_MIN * 60 * 1000;
 
     // Lặp cố định số vòng (COMBINE_MAX_ROUNDS) hoặc đến deadline; break ở trong thân.
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
+    while (round < COMBINE_MAX_ROUNDS && Date.now() < deadline && !resolved) {
       if (!p1Merged && !(await hasMergeHead())) {
         try {
           await git.merge(['--no-ff', '--no-edit', `origin/${p1Ref}`]);

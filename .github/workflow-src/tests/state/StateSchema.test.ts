@@ -48,22 +48,26 @@ describe('StateSchema', () => {
   });
 
   it('từ chối thiếu trường bắt buộc version', () => {
-    const { version: _version, ...rest } = validState;
+    const rest = { ...validState };
+    delete rest.version;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 
   it('từ chối thiếu trường bắt buộc issue', () => {
-    const { issue: _issue, ...rest } = validState;
+    const rest = { ...validState };
+    delete rest.issue;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 
   it('từ chối thiếu trường bắt buộc phase', () => {
-    const { phase: _phase, ...rest } = validState;
+    const rest = { ...validState };
+    delete rest.phase;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 
   it('từ chối thiếu trường bắt buộc updated_by', () => {
-    const { updated_by: _updated_by, ...rest } = validState;
+    const rest = { ...validState };
+    delete rest.updated_by;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 

@@ -94,7 +94,3 @@ describe('PluginInstaller', () => {
     await expect(inst.install(['p1'], '')).rejects.toThrow();
   });
 });
-
-type PluginInstallerPropsType = ConstructorParameters<
-  typeof PluginInstaller
->[0];

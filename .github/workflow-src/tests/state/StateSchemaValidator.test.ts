@@ -39,7 +39,8 @@ describe('StateSchemaValidator', () => {
   });
 
   it('isValid trả false với state thiếu trường', () => {
-    const { updated_by: _updated_by, ...rest } = validState;
+    const rest = { ...validState };
+    delete rest.updated_by;
     expect(validator.isValid(rest)).toBe(false);
   });
 
