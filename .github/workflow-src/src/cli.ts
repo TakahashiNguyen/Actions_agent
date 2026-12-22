@@ -126,23 +126,15 @@ export class SdlcCli extends JobCommands {
         break;
       }
       case '/security':
-        console.log(
-          `Bắt đầu pha Security: rà soát bảo mật cho issue ${issue}.`,
-        );
-        break;
       case '/tester':
-        console.log(
-          `Bắt đầu pha Tester: kiểm thử solution cho issue ${issue}.`,
-        );
-        break;
       case '/qa':
-        console.log(`Bắt đầu pha QA: review PR/solution cho issue ${issue}.`);
+      case '/auto': {
+        const role = type.slice(1);
+        const input = `Issue #${issue}: ${body}`;
+        const output = await this.invokeRole(role, input);
+        process.stdout.write(`${output}\n`);
         break;
-      case '/auto':
-        console.log(
-          'Auto mode: đã chạy matrix solutions, dùng cho chọn solution. KHÔNG auto-merge.',
-        );
-        break;
+      }
       case '/help':
         await this.postHelp(['--issue', String(issue)]);
         break;
