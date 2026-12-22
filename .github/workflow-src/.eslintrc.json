@@ -41,8 +41,10 @@
         "assertionStyle": "never"
       }
     ],
-    "no-anonymous-object-type": [
-      "error"
+    "@typescript-eslint/no-empty-object-type": "error",
+    "@typescript-eslint/consistent-type-definitions": [
+      "error",
+      "interface"
     ]
   },
   "env": {
