@@ -90,8 +90,32 @@ function parseRoleBlocks(content: string): {
 }
 
 export class ConfigReader {
-  /** Đường dẫn đến file config (có thể được override khi test). */
-  static configPath = path.resolve(process.cwd(), CONFIG_FILE);
+  /** Override cho test (mặc định null -> tự resolve). */
+  private static configPathOverrideValue: string | null = null;
+
+  /** Đường dẫn đến file config (tự fallback nếu process.cwd() không phải repo root, ví dụ bundle artifact). */
+  static get configPath(): string {
+    if (this.configPathOverrideValue !== null) {
+      return this.configPathOverrideValue;
+    }
+    const candidates = [
+      path.resolve(process.cwd(), CONFIG_FILE),
+      path.resolve(__dirname, '..', CONFIG_FILE), // bundle/workflow-src -> .github/config
+      path.resolve(__dirname, '..', '..', CONFIG_FILE), // dist -> .github/config
+    ];
+    for (const candidate of candidates) {
+      try {
+        if (fs.existsSync(candidate)) return candidate;
+      } catch {
+        /* bỏ qua lỗi truy cập */
+      }
+    }
+    return path.resolve(process.cwd(), CONFIG_FILE);
+  }
+
+  static set configPath(value: string) {
+    this.configPathOverrideValue = value;
+  }
 
   /** Đọc và parse file YAML đơn giản bằng regex/string */
   private static parseConfig(): ConfigReaderConfig {
