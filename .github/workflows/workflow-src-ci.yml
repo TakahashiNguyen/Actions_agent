@@ -42,10 +42,7 @@ jobs:
         working-directory: .github/workflow-src
         run: pnpm run format:check
 
-      - name: Lint GitHub Actions workflows (actionlint)
-        run: |
-          curl -s https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash | bash -s - -b ./bin
-          ./bin/actionlint -color .github/workflows/*.yml
+      - uses: reviewdog/action-actionlint@v1
 
       - name: Test + Coverage (vitest, threshold ≥80%)
         working-directory: .github/workflow-src
