@@ -77,7 +77,9 @@ jobs:
         run: pnpm prune --prod
 
       - name: Stage runtime artifact (dist + node_modules nested)
-        run: node "${CLI}" stage-artifact
+        # Stage bằng entrypoint đã compile (dist/cli.js), không phải .github/workflow-src/cli.js
+        # (file top-level không tồn tại sau build -> job build fail exit 2).
+        run: node .github/workflow-src/dist/cli.js stage-artifact
 
       - name: Upload compiled CLI artifact
         uses: actions/upload-artifact@v7

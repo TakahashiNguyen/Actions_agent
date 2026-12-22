@@ -1,21 +1,23 @@
 import {
-  CliCommands,
   initialPhaseState,
   requireFlag,
   requireIntFlag,
 } from './cli/CliCommands';
+import { JobCommands } from './cli/JobCommands';
 import { ConfigReader } from './scripts/claude_invoke';
 import type { StateProps } from './scripts/state';
 import { StatePhase } from './scripts/state';
 
 /**
  * CLI dispatcher SDLC cho GitHub Actions.
- * Lệnh được chia: phần lớn nằm trong `CliCommands` (src/cli/CliCommands.ts),
- * SdlcCli giữ dispatcher + các lệnh cần nhiều bước (handle-command, merge).
+ * Lệnh được chia: `CliCommands` (lệnh phổ biến) + `JobCommands` (job của
+ * dispatcher: stage-artifact, fork-check, protected-paths, intake, run-roles,
+ * aggregate-save, combine, notify). SdlcCli kế thừa cả hai và giữ dispatcher
+ * + các lệnh cần nhiều bước (handle-command, merge).
  * CI: job `build` compile TypeScript (tsc), các job khác download artifact
  * dist và chạy `node .github/workflow-src/dist/cli.js <command>`.
  */
-export class SdlcCli extends CliCommands {
+export class SdlcCli extends JobCommands {
   async main(argv: string[]): Promise<void> {
     const [command, ...rest] = argv;
     switch (command) {
@@ -64,9 +66,33 @@ export class SdlcCli extends CliCommands {
       case 'merge':
         await this.merge(rest);
         break;
+      case 'stage-artifact':
+        await this.stageArtifact();
+        break;
+      case 'fork-check':
+        await this.forkCheck();
+        break;
+      case 'protected-paths':
+        await this.protectedPaths();
+        break;
+      case 'intake':
+        await this.intake();
+        break;
+      case 'run-roles':
+        await this.runRoles();
+        break;
+      case 'aggregate-save':
+        await this.aggregateSave();
+        break;
+      case 'combine':
+        await this.combine();
+        break;
+      case 'notify':
+        await this.notify();
+        break;
       default:
         console.error(
-          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge>',
+          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify>',
         );
         process.exitCode = 2;
     }
