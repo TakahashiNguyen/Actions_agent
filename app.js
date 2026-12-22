@@ -15,13 +15,24 @@ function formatTime(date, showSeconds, hour12) {
   if (hour12) {
     const ampm = hh24 >= 12 ? " PM" : " AM";
     hh = hh24 % 12 || 12;
-    return String(hh).padStart(2, "0") + ":" + mm + (showSeconds ? ":" + ss : "") + ampm;
+    return (
+      String(hh).padStart(2, "0") +
+      ":" +
+      mm +
+      (showSeconds ? ":" + ss : "") +
+      ampm
+    );
   }
   return String(hh).padStart(2, "0") + ":" + mm + (showSeconds ? ":" + ss : "");
 }
 
 function formatDate(date) {
-  return date.toLocaleDateString("vi-VN", { weekday:"long", year:"numeric", month:"long", day:"numeric" });
+  return date.toLocaleDateString("vi-VN", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 }
 
 function render() {
@@ -32,6 +43,9 @@ function render() {
 }
 
 render();
-setInterval(render, secondsEl.checked ? SECOND_INTERVAL_MS : MINUTE_INTERVAL_MS);
+// Luôn cập nhật từng giây để đồng hồ chạy real-time. Việc hiển thị hay
+// ẩn giây được kiểm soát bởi toggle qua showSeconds trong formatTime,
+// không cần tạo lại interval khi toggle thay đổi.
+setInterval(render, SECOND_INTERVAL_MS);
 secondsEl.addEventListener("change", render);
 hour12El.addEventListener("change", render);
