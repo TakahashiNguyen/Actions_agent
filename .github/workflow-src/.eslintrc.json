@@ -9,7 +9,8 @@
     "@typescript-eslint",
     "prettier",
     "eslint-plugin-import",
-    "eslint-plugin-unused-imports"
+    "eslint-plugin-unused-imports",
+    "@eslint-community/eslint-comments"
   ],
   "extends": [
     "eslint:recommended",
@@ -43,6 +44,28 @@
     "@typescript-eslint/consistent-type-definitions": [
       "error",
       "interface"
+    ],
+    "no-underscore-dangle": [
+      "error",
+      {
+        "allowAfterThis": false,
+        "allowAfterSuper": false
+      }
+    ],
+    "@eslint-community/eslint-comments/no-use": [
+      "error",
+      {
+        "allow": []
+      }
+    ],
+    "@typescript-eslint/ban-ts-comment": [
+      "error",
+      {
+        "ts-ignore": true,
+        "ts-nocheck": true,
+        "ts-check": false,
+        "ts-expect-error": true
+      }
     ]
   },
   "env": {
