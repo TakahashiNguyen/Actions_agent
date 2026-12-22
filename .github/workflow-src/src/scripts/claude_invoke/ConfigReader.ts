@@ -98,11 +98,23 @@ export class ConfigReader {
     if (this.configPathOverrideValue !== null) {
       return this.configPathOverrideValue;
     }
-    const candidates = [
+    const candidates: string[] = [
+      // Repo root (process.cwd() = root, vd chạy CLI từ root hoặc job không set cwd)
       path.resolve(process.cwd(), CONFIG_FILE),
-      path.resolve(__dirname, '..', CONFIG_FILE), // bundle/workflow-src -> .github/config
-      path.resolve(__dirname, '..', '..', CONFIG_FILE), // dist -> .github/config
+      // GITHUB_WORKSPACE (GitHub Actions luôn set env này tới root repo)
     ];
+    if (process.env.GITHUB_WORKSPACE !== undefined) {
+      candidates.push(path.resolve(process.env.GITHUB_WORKSPACE, CONFIG_FILE));
+    }
+    // Bundle/dist/source: leo __dirname tới từng cấp để tìm .github/config
+    let dir = __dirname;
+    for (let depth = 0; depth < 6; depth += 1) {
+      candidates.push(path.resolve(dir, CONFIG_FILE));
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+
     for (const candidate of candidates) {
       try {
         if (fs.existsSync(candidate)) return candidate;
