@@ -26,22 +26,28 @@ jobs:
             .github/workflow-src/pnpm-lock.yaml
 
       - name: Install dependencies (pnpm install, lockfile)
-        run: pnpm install --frozen-lockfile --prefix .github/workflow-src
+        working-directory: .github/workflow-src
+        run: pnpm install --frozen-lockfile
 
       - name: Type-check (tsc --noEmit)
-        run: pnpm run check --prefix .github/workflow-src
+        working-directory: .github/workflow-src
+        run: pnpm run check
 
       - name: Lint (eslint)
-        run: pnpm run lint --prefix .github/workflow-src
+        working-directory: .github/workflow-src
+        run: pnpm run lint
 
       - name: Format check (prettier)
-        run: pnpm run format:check --prefix .github/workflow-src
+        working-directory: .github/workflow-src
+        run: pnpm run format:check
 
       - name: Test + Coverage (vitest, threshold ≥80%)
-        run: pnpm run coverage --prefix .github/workflow-src
+        working-directory: .github/workflow-src
+        run: pnpm run coverage
 
       - name: Build (tsc -> dist)
-        run: pnpm run build --prefix .github/workflow-src
+        working-directory: .github/workflow-src
+        run: pnpm run build
 
       - name: Upload coverage report
         if: always()

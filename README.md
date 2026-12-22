@@ -167,9 +167,8 @@ Tạo 7 nhãn sau trong repository:
 Gõ vào comment issue (không phân biệt hoa thường):
 
 - `/po`, `/architect`, `/security`, `/devops`, `/dev`, `/tester`, `/qa` — chạy role tương ứng
+- `/architect`, `/devops`, `/dev` — chạy role; nhận tham số `new`, `choose <n>`, `combine <n>+<m>` (có cơ chế đề xuất của 3 role đó), ví dụ `/architect new ý tưởng`, `/devops choose 2`, `/dev combine 1+3`
 - `/auto` — chạy toàn luồng, dừng chờ chọn solution
 - `/auto --auto-pick` — bỏ qua chờ chọn, chọn phương án khuyến nghị
-- `/choose <n>` — giữ PR số n, đóng các PR khác
-- `/combine <n>+<m>` — tạo PR kết hợp n và m
-- `/new [ý tưởng]` — tạo solution thứ 4
+- `/merge` — tạo PR từ nhánh issue/<N> vào base branch (merge_base_branch trong config, hoặc default_branch), đóng các solution PR, không auto-merge
 - `/help` — hiển thị bảng lệnh này

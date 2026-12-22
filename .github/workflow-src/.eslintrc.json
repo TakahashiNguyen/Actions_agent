@@ -40,6 +40,9 @@
       {
         "assertionStyle": "never"
       }
+    ],
+    "no-anonymous-object-type": [
+      "error"
     ]
   },
   "env": {
