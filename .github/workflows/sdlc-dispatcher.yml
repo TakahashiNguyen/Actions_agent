@@ -13,8 +13,10 @@ on:
 # .github/workflow-src (TypeScript). Job `build` compile TS (tsc) rồi đóng gói
 # dist + node_modules runtime thành artifact `sdlc-dist`; các job sau download
 # artifact đó và chạy `node .github/workflow-src/dist/cli.js <command>`.
-# Không còn shell script bash; không spawn `claude` CLI (dùng Anthropic SDK
-# in-process). Không in secret/token/base URL ra log. Không auto-merge.
+# Không còn shell script bash; invoke role qua Anthropic SDK in-process,
+# cài plugin qua child_process spawn `claude plugin install` (theo role,
+# đọc từ .github/workflows/config/sdlc.config.yml). Không in secret/token/
+# base URL ra log. Không auto-merge.
 # /devops token riêng để push workflow; các role khác BỊ KHÓA sửa
 # .github/workflows/**, .github/workflow-src/**, config/**, skills/**.
 

@@ -7,9 +7,9 @@ export interface ClaudeCliInstallerResult {
 /**
  * Đảm bảo Claude khả dụng qua Anthropic SDK in-process (`@anthropic-ai/sdk`).
  *
- * Trước đây class này spawn `claude` CLI và `npm install -g` qua child_process.
- * Giờ dự án cấm child_process và dùng Claude SDK cho Node, nên "khả dụng" được
- * hiểu là: package SDK giải quyết được (đã cài trong node_modules) và có
+ * Invoke role đi qua SDK (không spawn CLI); riêng cài plugin dùng child_process
+ * spawn `claude plugin install` (xem PluginInstaller trong claude_setup).
+ * "Khả dụng" = package SDK giải quyết được (đã cài trong node_modules) và có
  * credential (ANTHROPIC_AUTH_TOKEN hoặc ANTHROPIC_API_KEY).
  */
 export class ClaudeCliInstaller {

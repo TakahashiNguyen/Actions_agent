@@ -152,41 +152,41 @@ export class SdlcCli extends CliCommands {
   }
 
   /**
-   * Tăng vòng remediation cho key `combined_<n1>_<n2>` trong state hiện tại
-   * trên nhánh `issue/<issue>` rồi ghi lại (dùng trong /combine khi có conflict).
+   * Tăng vòng remediation cho key `combined_<n1>_<n2>` trong state mới nhất
+   * (marker ẩn trên comment bot) rồi ghi lại (dùng trong /combine khi có
+   * conflict).
    */
   private async stateIncrementRemediation(argv: string[]): Promise<void> {
     const key = requireFlag(argv, '--key');
     const issue = this.requireIssue(argv);
-    const [owner, repo] = this.splitRepository();
-    const raw = await this.store.readState(`${owner}/${repo}`, issue);
-    const state = raw
-      ? (JSON.parse(raw) as StateProps)
-      : initialPhaseState(issue, StatePhase.INTAKE, 'combine-job');
+    let state: StateProps;
+    try {
+      state = await this.store.stateLoad(issue);
+    } catch {
+      state = initialPhaseState(issue, StatePhase.INTAKE, 'combine-job');
+    }
     const current = Number(state.remediation[key] ?? 0);
     state.remediation[key] = Number.isInteger(current) ? current + 1 : 1;
     state.updated_at = new Date().toISOString();
     state.updated_by = 'combine-job';
-    await this.store.writeState(
-      `${owner}/${repo}`,
-      issue,
-      JSON.stringify(state),
-    );
+    await this.store.stateSave(JSON.stringify(state), issue);
     console.log(JSON.stringify(state));
   }
 
   /**
    * Lệnh /merge: tạo PR từ nhánh issue/<issue> vào base branch
    * (merge_base_branch trong config, hoặc default_branch của repo), đóng các
-   * solution PR liên quan, cập nhật state lên nhánh issue/<issue>. KHÔNG auto-merge.
+   * solution PR liên quan, cập nhật state (marker ẩn trên comment).
+   * KHÔNG auto-merge.
    */
   private async merge(argv: string[]): Promise<void> {
     const issue = requireIntFlag(argv, '--issue');
     const [owner, repo] = this.splitRepository();
-    const repository = `${owner}/${repo}`;
 
-    // Head branch là nhánh tích lũy code của issue.
-    const headBranch = this.store.branchName(issue);
+    // shortcut: state giờ chỉ là marker trên comment (không còn tạo nhánh
+    // issue/<n>), nên head branch PR là nhánh tích lũy code inline; tách thành
+    // nhánh tích lũy code thì đổi nơi này.
+    const headBranch = `issue/${issue}`;
 
     // Base branch: config override, không thì default_branch của repo.
     const configured = ConfigReader.getMergeBaseBranch();
@@ -199,13 +199,10 @@ export class SdlcCli extends CliCommands {
       baseBranch = repoInfo.default_branch;
     }
 
-    // Đọc state hiện tại (hoặc khởi tạo rỗng) để biết các solution PR cần đóng.
+    // Đọc state mới nhất (marker comment) để biết các solution PR cần đóng.
     let state: StateProps;
     try {
-      const raw = await this.store.readState(repository, issue);
-      state = raw
-        ? (JSON.parse(raw) as StateProps)
-        : initialPhaseState(issue, StatePhase.INTAKE, 'merge');
+      state = await this.store.stateLoad(issue);
     } catch {
       state = initialPhaseState(issue, StatePhase.INTAKE, 'merge');
     }
@@ -267,7 +264,7 @@ export class SdlcCli extends CliCommands {
         sol.status = 'combined';
       }
     }
-    await this.store.writeState(repository, issue, JSON.stringify(state));
+    await this.store.stateSave(JSON.stringify(state), issue);
 
     console.log(
       `::notice::Đã tạo PR #${prNumber} từ \`issue/${issue}\` vào \`${baseBranch}\` cho issue #${issue}.`,

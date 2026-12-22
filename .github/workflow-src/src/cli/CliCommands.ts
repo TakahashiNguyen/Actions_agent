@@ -3,7 +3,7 @@ import { Octokit } from '@octokit/rest';
 import { ClaudeInvoker } from '../scripts/claude_invoke/ClaudeInvoker';
 import { ClaudeSetupOrchestrator } from '../scripts/claude_setup/ClaudeSetupOrchestrator';
 import { CommandsModule } from '../scripts/commands/CommandsModule';
-import { StateBranchStore } from '../scripts/state/StateBranchStore';
+import { StateManager } from '../scripts/state/StateManager';
 import type { SolutionEntry, StateProps } from '../scripts/state/StateModels';
 import { StatePhase } from '../scripts/state/StatePhase';
 
@@ -56,12 +56,12 @@ export function initialPhaseState(
 export class CliCommands {
   readonly octokit: Octokit;
   readonly commands: CommandsModule;
-  readonly store: StateBranchStore;
+  readonly store: StateManager;
 
   constructor() {
     this.octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
     this.commands = new CommandsModule();
-    this.store = new StateBranchStore();
+    this.store = new StateManager();
   }
 
   /** Issue number: flag --issue (nếu có) hoặc env SDLC_ISSUE_NUMBER. */
@@ -247,25 +247,18 @@ export class CliCommands {
     });
   }
 
-  /** In state JSON hiện tại từ nhánh `issue/<n>` (null nếu chưa có). */
+  /** In state JSON mới nhất từ marker ẩn trên comment (fallback labels + PR). */
   async stateLoad(argv: string[]): Promise<void> {
     const issue = this.requireIssue(argv);
-    const [owner, repo] = this.splitRepository();
-    const raw = await this.store.readState(`${owner}/${repo}`, issue);
-    console.log(raw ?? 'null');
+    const state = await this.store.stateLoad(issue);
+    console.log(JSON.stringify(state));
   }
 
-  /** Lưu state JSON (từ file hoặc chuỗi) lên nhánh `issue/<n>`. */
+  /** Lưu state JSON (file --file hoặc chuỗi JSON) vào marker comment state. */
   async stateSave(argv: string[]): Promise<void> {
     const issue = this.requireIssue(argv);
     const file = requireFlag(argv, '--file');
-    const raw = fs.readFileSync(file, 'utf8');
-    const state = JSON.parse(raw) as StateProps;
-    await this.store.writeState(
-      this.splitRepository().join('/'),
-      issue,
-      JSON.stringify(state),
-    );
+    await this.store.stateSave(file, issue);
     console.log('OK');
   }
 
@@ -303,9 +296,10 @@ export class CliCommands {
 
   /**
    * Lệnh /po: CLI tự đọc title + body issue (Octokit), gọi Claude role PO,
-   * rồi lưu state phase intake lên nhánh `issue/<n>`. Ý kiến bổ sung của
-   * user (từ comment `/po [ý kiến]`) truyền qua --body; nếu chạy trực tiếp
-   * `po --issue` mà không có --body thì fallback env COMMENT_BODY.
+   * rồi đăng output phản hồi + state phase intake (marker ẩn) thành 1
+   * comment bot duy nhất. Ý kiến bổ sung của user (từ comment `/po [ý kiến]`)
+   * truyền qua --body; nếu chạy trực tiếp `po --issue` mà không có --body
+   * thì fallback env COMMENT_BODY.
    */
   async po(argv: string[]): Promise<void> {
     const issue = requireIntFlag(argv, '--issue');
@@ -325,13 +319,9 @@ export class CliCommands {
 
     const output = await this.invokeRole('po', input);
     const state = initialPhaseState(issue, StatePhase.INTAKE, 'dispatch');
-    await this.store.writeState(
-      `${owner}/${repo}`,
-      issue,
-      JSON.stringify(state),
-    );
+    await this.store.postWithState(output, state, issue);
     console.log(
-      `::notice::Đã đăng phản hồi PO + state (nhánh issue/${issue}) cho issue #${issue}.`,
+      `::notice::Đã đăng phản hồi PO + state (marker comment) cho issue #${issue}.`,
     );
     process.stdout.write(`${output}\n`);
   }

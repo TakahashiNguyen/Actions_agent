@@ -1,7 +1,9 @@
+import * as cp from 'child_process';
 import { z } from 'zod';
 import { AcceptCommandMap } from './AcceptCommandMap';
 
 const NonEmptyString = z.string().min(1);
+const INSTALL_TIMEOUT_MS = 5 * 60 * 1000;
 
 export interface PluginInstallResult {
   plugin: string;
@@ -9,24 +11,48 @@ export interface PluginInstallResult {
   error?: string;
 }
 
+/** Runner thực thi lệnh cài plugin; inject được để test đơn vị. */
+export type PluginRunner = (
+  cmd: string,
+  args: string[],
+) => Promise<{ ok: boolean; error?: string }>;
+
+const defaultRunner: PluginRunner = (cmd, args) =>
+  new Promise(resolve => {
+    cp.execFile(cmd, args, { timeout: INSTALL_TIMEOUT_MS }, error => {
+      if (error) {
+        resolve({
+          ok: false,
+          error: `Cài plugin thất bại: ${error.message}`,
+        });
+      } else {
+        resolve({ ok: true });
+      }
+    });
+  });
+
 export interface PluginInstallerProps {
   acceptCommandMap?: AcceptCommandMap;
+  /** Binary CLI dùng để cài plugin (mặc định `claude`). */
+  cmd?: string;
+  /** Runner thực thi lệnh; mặc định dùng child_process. */
+  run?: PluginRunner;
 }
 
 /**
- * Cài plugin qua `claude plugin install --yes [--accept-command] <plugin>`.
+ * Cài plugin bằng cách spawn `claude plugin install --yes [--accept-command] <plugin>`
+ * qua child_process (theo role đọc từ sdlc.config.yml).
  * Hỗ trợ bypass bằng env `SDLC_SKIP_PLUGIN_INSTALL=1`.
- *
- * Lưu ý: `@anthropic-ai/claude-code` chỉ là wrapper CLI, không expose Node SDK
- * để cài plugin, và dự án cấm `child_process`. Do đó phần cài thực tế không thể
- * tự động qua Node — ném lỗi rõ ràng khuyên cài qua CLI thủ công hoặc bật
- * SDLC_SKIP_PLUGIN_INSTALL=1.
  */
 export class PluginInstaller {
   private readonly acceptCommandMap: AcceptCommandMap;
+  private readonly cmd: string;
+  private readonly run: PluginRunner;
 
   constructor(props: PluginInstallerProps = {}) {
     this.acceptCommandMap = props.acceptCommandMap ?? new AcceptCommandMap();
+    this.cmd = props.cmd ?? 'claude';
+    this.run = props.run ?? defaultRunner;
   }
 
   async install(
@@ -50,24 +76,19 @@ export class PluginInstaller {
     const results: PluginInstallResult[] = [];
 
     for (const plugin of plugins) {
-      console.log(`Đang cài plugin: ${plugin}`);
       const accept = this.acceptCommandMap.get(plugin);
-      const success = false;
-      let error: string | undefined;
-
-      try {
-        // Không thể gọi `claude plugin install` từ Node mà không dùng child_process,
-        // và @anthropic-ai/claude-code không expose API cài plugin. Báo lỗi rõ ràng.
-        throw new Error(
-          'Không thể cài plugin qua Node SDK (cấm child_process). Hãy cài thủ công bằng lệnh: ' +
-            `claude plugin install --yes${accept ? ` --accept-command ${accept}` : ''} ${plugin}`,
-        );
-      } catch (err: unknown) {
-        error = err instanceof Error ? err.message : String(err);
-        console.error(`::error::${error}`);
+      const args = ['plugin', 'install', '--yes'];
+      if (accept) {
+        args.push('--accept-command', accept);
       }
+      args.push(plugin);
 
-      results.push({ plugin, success, error });
+      console.log(`Đang cài plugin: ${plugin}`);
+      const { ok, error } = await this.run(this.cmd, args);
+      if (!ok) {
+        console.error(`::error::${error ?? 'không rõ lý do'}`);
+      }
+      results.push({ plugin, success: ok, error: ok ? undefined : error });
     }
 
     console.log('::endgroup::');

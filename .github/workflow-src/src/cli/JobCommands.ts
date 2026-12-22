@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { simpleGit, SimpleGit } from 'simple-git';
+import type { StateProps } from '../scripts/state/StateModels';
 import { StatePhase } from '../scripts/state/StatePhase';
 import { CliCommands, initialPhaseState } from './CliCommands';
 
@@ -201,8 +202,8 @@ export class JobCommands extends CliCommands {
   }
 
   /**
-   * Job aggregate: build state theo kết quả solutions rồi lưu TRỰC TIẾP lên
-   * nhánh issue/<n> (thay `aggregate` + `state-save` + file /tmp).
+   * Job aggregate: build state theo kết quả solutions rồi lưu TRỰC TIẾP vào
+   * marker ẩn trên comment state (thay `aggregate` + `state-save` + file /tmp).
    */
   async aggregateSave(): Promise<void> {
     const issue = Number(process.env.SDLC_ISSUE_NUMBER ?? '');
@@ -222,12 +223,7 @@ export class JobCommands extends CliCommands {
       result === 'success' ? StatePhase.AWAITING_SELECTION : StatePhase.INTAKE,
       'aggregate-job',
     );
-    const [owner, repo] = this.splitRepository();
-    await this.store.writeState(
-      `${owner}/${repo}`,
-      issue,
-      JSON.stringify(state),
-    );
+    await this.store.stateSave(JSON.stringify(state), issue);
     console.log(JSON.stringify(state));
   }
 
@@ -431,25 +427,18 @@ export class JobCommands extends CliCommands {
     key: string,
     issue: number,
   ): Promise<void> {
-    const [owner, repo] = this.splitRepository();
-    const raw = await this.store.readState(`${owner}/${repo}`, issue);
-    const state = raw
-      ? (JSON.parse(raw) as {
-          remediation?: Record<string, number>;
-          updated_at?: string;
-          updated_by?: string;
-        })
-      : initialPhaseState(issue, StatePhase.INTAKE, 'combine-job');
+    let state: StateProps;
+    try {
+      state = await this.store.stateLoad(issue);
+    } catch {
+      state = initialPhaseState(issue, StatePhase.INTAKE, 'combine-job');
+    }
     const current = Number(state.remediation?.[key] ?? 0);
     state.remediation = state.remediation ?? {};
     state.remediation[key] = Number.isInteger(current) ? current + 1 : 1;
     state.updated_at = new Date().toISOString();
     state.updated_by = 'combine-job';
-    await this.store.writeState(
-      `${owner}/${repo}`,
-      issue,
-      JSON.stringify(state),
-    );
+    await this.store.stateSave(JSON.stringify(state), issue);
     console.log(`::notice::Đã tăng remediation_rounds cho ${key}.`);
   }
 }

@@ -28,8 +28,8 @@ export class StateManager {
     this.fallback = new StateFallback(this.gh);
   }
 
-  async stateCommentId(): Promise<string> {
-    const { repository, issueNumber } = this.requireEnv();
+  async stateCommentId(issue?: number): Promise<string> {
+    const { repository, issueNumber } = this.requireEnv(issue);
     let comments: GhComment[];
     try {
       const raw = await this.gh.listComments(repository, issueNumber);
@@ -41,8 +41,8 @@ export class StateManager {
     return cid !== undefined ? String(cid) : '';
   }
 
-  async stateLoad(): Promise<StateProps> {
-    const { repository, issueNumber } = this.requireEnv();
+  async stateLoad(issue?: number): Promise<StateProps> {
+    const { repository, issueNumber } = this.requireEnv(issue);
     let comments: GhComment[];
     try {
       const raw = await this.gh.listComments(repository, issueNumber);
@@ -53,13 +53,9 @@ export class StateManager {
       );
     }
 
-    const comment = comments.find(
-      c =>
-        c.user?.login === BOT_LOGIN &&
-        typeof c.body === 'string' &&
-        c.body.includes(MARKER),
-    );
-    const body = comment?.body ?? '';
+    const cid = this.findStateCommentId(comments);
+    const body =
+      cid !== undefined ? (comments.find(c => c.id === cid)?.body ?? '') : '';
 
     if (!body) {
       return await this.fallback.build(repository, issueNumber);
@@ -88,8 +84,8 @@ export class StateManager {
     return result.data as StateProps;
   }
 
-  async stateSave(input: string): Promise<void> {
-    const { repository, issueNumber } = this.requireEnv();
+  async stateSave(input: string, issue?: number): Promise<void> {
+    const { repository, issueNumber } = this.requireEnv(issue);
 
     let raw: string;
     if (existsSync(input)) {
@@ -150,8 +146,12 @@ export class StateManager {
    * PATCH comment state cũ nếu có, không thì tạo comment mới.
    * Dùng cho job dispatch (vd /po) tránh tạo 2 comment riêng biệt.
    */
-  async postWithState(output: string, state: StateProps): Promise<void> {
-    const { repository, issueNumber } = this.requireEnv();
+  async postWithState(
+    output: string,
+    state: StateProps,
+    issue?: number,
+  ): Promise<void> {
+    const { repository, issueNumber } = this.requireEnv(issue);
     const compact = JSON.stringify(state);
 
     let comments: GhComment[];
@@ -174,31 +174,42 @@ export class StateManager {
     }
   }
 
-  private requireEnv(): { repository: string; issueNumber: number } {
+  private requireEnv(issue?: number): {
+    repository: string;
+    issueNumber: number;
+  } {
     const repository = process.env.GITHUB_REPOSITORY;
     if (!repository) {
       throw new Error('Lỗi: GITHUB_REPOSITORY bắt buộc');
     }
-    const raw = process.env.SDLC_ISSUE_NUMBER;
-    if (!raw) {
-      throw new Error(
-        'Lỗi: SDLC_ISSUE_NUMBER (issue chưa có state comment) bắt buộc',
-      );
+    let issueNumber = issue;
+    if (issueNumber === undefined) {
+      const raw = process.env.SDLC_ISSUE_NUMBER;
+      if (!raw) {
+        throw new Error(
+          'Lỗi: SDLC_ISSUE_NUMBER (issue chưa có state comment) bắt buộc',
+        );
+      }
+      issueNumber = Number(raw);
     }
-    const issueNumber = Number(raw);
     if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
       throw new Error('Lỗi: SDLC_ISSUE_NUMBER phải là số nguyên dương');
     }
     return { repository, issueNumber };
   }
 
+  /** Lấy state mới nhất: comment bot chứa marker CUỐI cùng trong issue. */
   private findStateCommentId(comments: GhComment[]): number | undefined {
-    const comment = comments.find(
-      c =>
+    let cid: number | undefined;
+    for (const c of comments) {
+      if (
         c.user?.login === BOT_LOGIN &&
         typeof c.body === 'string' &&
-        c.body.includes(MARKER),
-    );
-    return comment?.id;
+        c.body.includes(MARKER)
+      ) {
+        cid = c.id;
+      }
+    }
+    return cid;
   }
 }

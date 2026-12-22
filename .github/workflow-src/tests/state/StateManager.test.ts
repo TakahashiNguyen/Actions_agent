@@ -57,6 +57,20 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
       expect(id).toBe('2');
     });
 
+    it('returns the NEWEST state comment ID when several bot comments have markers', async () => {
+      const comments: GhComment[] = [
+        { id: 10, user: { login: BOT_LOGIN }, body: `${MARKER}{"version":1}-->` },
+        { id: 11, user: { login: 'other' }, body: 'user comment' },
+        { id: 12, user: { login: BOT_LOGIN }, body: `${MARKER}{"version":2}-->` },
+        { id: 13, user: { login: BOT_LOGIN }, body: 'no marker' },
+      ];
+      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+
+      const id = await manager.stateCommentId();
+
+      expect(id).toBe('12');
+    });
+
     it('returns empty string when no state comment exists', async () => {
       const comments: GhComment[] = [
         { id: 1, user: { login: 'other' }, body: 'regular' },
