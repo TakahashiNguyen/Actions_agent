@@ -4,9 +4,9 @@ import {
   requireFlag,
   requireIntFlag,
 } from './cli/CliCommands';
-import { ConfigReader } from './scripts/claude_invoke/ConfigReader';
-import type { StateProps } from './scripts/state/StateModels';
-import { StatePhase } from './scripts/state/StatePhase';
+import { ConfigReader } from './scripts/claude_invoke';
+import type { StateProps } from './scripts/state';
+import { StatePhase } from './scripts/state';
 
 /**
  * CLI dispatcher SDLC cho GitHub Actions.
@@ -74,34 +74,34 @@ export class SdlcCli extends CliCommands {
 
   /**
    * Job dispatch: CLI tự đọc lệnh /command mới nhất từ comment của issue
-   * (Octokit) rồi xử lý /po../qa, /auto, /choose, /new, /help.
+   * (Octokit) rồi xử lý /po../qa, /auto, /help, /merge.
    * (/combine cần git merge nên chạy trong workflow, không ở đây.)
+   * Các role có cơ chế đề xuất (/architect, /devops, /dev) nhận tham số
+   * của người dùng (ví dụ /architect new, /devops choose 2, /dev combine 1+3)
+   * và được invoke với toàn bộ argument đó.
    */
   private async handleCommand(argv: string[]): Promise<void> {
     const issue = requireIntFlag(argv, '--issue');
-    const { command, body } = await this.latestUserCommand(issue);
-    switch (command) {
+    const { type, command, body } = await this.latestUserCommand(issue);
+    switch (type) {
       case '/po':
         await this.po(['--issue', String(issue), '--body', body]);
         break;
       case '/architect':
-        console.log(
-          `Bắt đầu pha Architect: thiết kế kiến trúc cho issue ${issue}.`,
-        );
+      case '/devops':
+      case '/dev': {
+        const role = type.slice(1);
+        const arg = this.commands.extractArgument(body, type).trim();
+        const input = arg
+          ? `Issue #${issue}: lệnh ${type} ${arg}`
+          : `Issue #${issue}: lệnh ${type}`;
+        const output = await this.invokeRole(role, input);
+        process.stdout.write(`${output}\n`);
         break;
+      }
       case '/security':
         console.log(
           `Bắt đầu pha Security: rà soát bảo mật cho issue ${issue}.`,
-        );
-        break;
-      case '/devops':
-        console.log(
-          `Bắt đầu pha DevOps: xác định stack và tạo/cập nhật CI cho issue ${issue}.`,
-        );
-        break;
-      case '/dev':
-        console.log(
-          `Bắt đầu pha Dev: triển khai solution trên branch đã chỉ định cho issue ${issue}.`,
         );
         break;
       case '/tester':
@@ -117,26 +117,6 @@ export class SdlcCli extends CliCommands {
           'Auto mode: đã chạy matrix solutions, dùng cho chọn solution. KHÔNG auto-merge.',
         );
         break;
-      case '/choose': {
-        const arg = this.commands.extractArgument(body, '/choose').trim();
-        console.log(
-          `Yêu cầu /choose: giữ PR số ${arg}, đóng các PR phương án không chọn, tiếp tục test/review trên PR được chọn. KHÔNG auto-merge.`,
-        );
-        break;
-      }
-      case '/new': {
-        const arg = this.commands.extractArgument(body, '/new').trim();
-        if (!arg) {
-          console.log(
-            `Yêu cầu /new (ý tưởng trong): role tự đề xuất phương án thứ 4, mở PR thứ 4 cho issue ${issue}.`,
-          );
-        } else {
-          console.log(
-            `Yêu cầu /new [${arg}]: tạo solution thứ 4 theo ý tưởng người dùng, mở PR thứ 4 cho issue ${issue}.`,
-          );
-        }
-        break;
-      }
       case '/help':
         await this.postHelp(['--issue', String(issue)]);
         break;

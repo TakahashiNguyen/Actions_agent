@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { CommandParser } from '../cmd/CommandParser';
+
 import { BackoffScheduler } from './BackoffScheduler';
 
 // Self-check cho module retry: BackoffScheduler tính toán đúng công thức
@@ -46,31 +46,8 @@ function checkBackoffScheduler(): void {
   assert.throws(() => scheduler.compute(1, 1.5));
 }
 
-// Self-check cho module cmd: CommandParser phân tích đúng.
-function checkCommandParser(): void {
-  // Dòng đầu bắt đầu bằng '/' => trả về toàn dòng đã trim, chữ thường
-  // (giống bash: sed trim + tr lowercase, giữ khoảng trắng giữa các token)
-  assert.strictEqual(
-    new CommandParser({ body: '  /PO  something\nline2' }).parseCommand(),
-    '/po  something',
-  );
-  // Không có dòng '/' => null
-  assert.strictEqual(
-    new CommandParser({ body: 'hello\nworld' }).parseCommand(),
-    null,
-  );
-  // Dòng trống trước khi đến lệnh '/'
-  assert.strictEqual(
-    new CommandParser({ body: '\n\n  /Choose arg\n' }).parseCommand(),
-    '/choose arg',
-  );
-  // body rỗng
-  assert.strictEqual(new CommandParser({ body: '' }).parseCommand(), null);
-}
-
 function main(): void {
   checkBackoffScheduler();
-  checkCommandParser();
   console.log('OK');
 }
 

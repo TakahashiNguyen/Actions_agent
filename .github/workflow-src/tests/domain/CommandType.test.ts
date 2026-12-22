@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
 import { CommandType } from '../../src/domain/CommandType';
 
 describe('CommandType', () => {
@@ -11,9 +12,6 @@ describe('CommandType', () => {
     expect(CommandType.TESTER).toBe('/tester');
     expect(CommandType.QA).toBe('/qa');
     expect(CommandType.AUTO).toBe('/auto');
-    expect(CommandType.CHOOSE).toBe('/choose');
-    expect(CommandType.COMBINE).toBe('/combine');
-    expect(CommandType.NEW).toBe('/new');
     expect(CommandType.MERGE).toBe('/merge');
     expect(CommandType.HELP).toBe('/help');
   });

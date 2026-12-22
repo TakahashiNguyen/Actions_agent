@@ -6,8 +6,15 @@
  *    // ... run code ...
  *    api.done();
  */
-export { mock } from '@octokit/fixtures';
+export { mock } from '@octokit/types';
 
-export function nockDone(api: ReturnType<typeof import('@octokit/fixtures').mock>): void {
+interface OctokitMockApi {
+  done(): void;
+  pending(): unknown[];
+  isDone(): boolean;
+  explain(error: unknown): never;
+}
+
+export function nockDone(api: OctokitMockApi): void {
   api.done();
 }

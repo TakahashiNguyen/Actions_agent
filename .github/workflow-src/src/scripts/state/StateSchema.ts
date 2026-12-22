@@ -1,4 +1,5 @@
 import { z } from 'zod';
+
 import { StatePhase } from './StatePhase';
 
 export const SolutionEntrySchema = z.object({

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
 import { ModelResolver } from '../../src/scripts/claude_invoke/ModelResolver';
 
 describe('ModelResolver.resolveModel', () => {

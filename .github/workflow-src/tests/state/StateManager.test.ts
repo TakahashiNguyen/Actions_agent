@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { StateManager } from '../../src/scripts/state/StateManager';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import type { GhApiLike } from '../../src/scripts/state/GhApiClient';
-import { StatePhase } from '../../src/scripts/state/StatePhase';
+import { StateManager } from '../../src/scripts/state/StateManager';
 import type { StateProps } from '../../src/scripts/state/StateModels';
+import { StatePhase } from '../../src/scripts/state/StatePhase';
 
 interface GhComment {
   id?: number;
@@ -47,10 +48,16 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
     it('returns comment ID when state comment exists', async () => {
       const comments: GhComment[] = [
         { id: 1, user: { login: 'other' }, body: 'regular' },
-        { id: 2, user: { login: BOT_LOGIN }, body: `${MARKER}{"version":1}-->` },
+        {
+          id: 2,
+          user: { login: BOT_LOGIN },
+          body: `${MARKER}{"version":1}-->`,
+        },
         { id: 3, user: { login: BOT_LOGIN }, body: 'no marker' },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
 
       const id = await manager.stateCommentId();
 
@@ -59,12 +66,22 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
 
     it('returns the NEWEST state comment ID when several bot comments have markers', async () => {
       const comments: GhComment[] = [
-        { id: 10, user: { login: BOT_LOGIN }, body: `${MARKER}{"version":1}-->` },
+        {
+          id: 10,
+          user: { login: BOT_LOGIN },
+          body: `${MARKER}{"version":1}-->`,
+        },
         { id: 11, user: { login: 'other' }, body: 'user comment' },
-        { id: 12, user: { login: BOT_LOGIN }, body: `${MARKER}{"version":2}-->` },
+        {
+          id: 12,
+          user: { login: BOT_LOGIN },
+          body: `${MARKER}{"version":2}-->`,
+        },
         { id: 13, user: { login: BOT_LOGIN }, body: 'no marker' },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
 
       const id = await manager.stateCommentId();
 
@@ -76,7 +93,9 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
         { id: 1, user: { login: 'other' }, body: 'regular' },
         { id: 3, user: { login: BOT_LOGIN }, body: 'no marker' },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
 
       const id = await manager.stateCommentId();
 
@@ -96,7 +115,9 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
     it('throws when listComments throws', async () => {
       vi.mocked(fakeGh.listComments).mockRejectedValue(new Error('API error'));
 
-      await expect(manager.stateLoad()).rejects.toThrow('không liệt kê được comment');
+      await expect(manager.stateLoad()).rejects.toThrow(
+        'không liệt kê được comment',
+      );
     });
 
     it('uses fallback when no state comment exists', async () => {
@@ -114,7 +135,9 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
       const comments: GhComment[] = [
         { id: 1, user: { login: BOT_LOGIN }, body: 'no marker here' },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
       vi.mocked(fakeGh.listLabels).mockResolvedValue('sdlc:implementing');
       vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
 
@@ -128,7 +151,9 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
       const comments: GhComment[] = [
         { id: 1, user: { login: BOT_LOGIN }, body: `${MARKER}-->` },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
       vi.mocked(fakeGh.listLabels).mockResolvedValue('');
       vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
 
@@ -141,7 +166,9 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
       const comments: GhComment[] = [
         { id: 1, user: { login: BOT_LOGIN }, body: `${MARKER}{invalid}-->` },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
       vi.mocked(fakeGh.listLabels).mockResolvedValue('');
       vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
 
@@ -152,9 +179,15 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
 
     it('uses fallback when parsed JSON fails schema validation', async () => {
       const comments: GhComment[] = [
-        { id: 1, user: { login: BOT_LOGIN }, body: `${MARKER}{"version":999}-->` },
+        {
+          id: 1,
+          user: { login: BOT_LOGIN },
+          body: `${MARKER}{"version":999}-->`,
+        },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
       vi.mocked(fakeGh.listLabels).mockResolvedValue('');
       vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
 
@@ -177,9 +210,15 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
         updated_by: 'test',
       };
       const comments: GhComment[] = [
-        { id: 1, user: { login: BOT_LOGIN }, body: `${MARKER}${JSON.stringify(validState)}-->` },
+        {
+          id: 1,
+          user: { login: BOT_LOGIN },
+          body: `${MARKER}${JSON.stringify(validState)}-->`,
+        },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
 
       const state = await manager.stateLoad();
 
@@ -192,11 +231,15 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
   describe('stateSave', () => {
     it('throws when input is not valid JSON and not a file path', async () => {
       // 'not json' is not a file and doesn't start with '{'
-      await expect(manager.stateSave('not json')).rejects.toThrow('không tìm thấy file state');
+      await expect(manager.stateSave('not json')).rejects.toThrow(
+        'không tìm thấy file state',
+      );
     });
 
     it('throws when JSON fails schema validation', async () => {
-      await expect(manager.stateSave('{"version":999}')).rejects.toThrow('không khớp schema SDLC');
+      await expect(manager.stateSave('{"version":999}')).rejects.toThrow(
+        'không khớp schema SDLC',
+      );
     });
 
     it('creates new comment when no state comment exists', async () => {
@@ -239,9 +282,15 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
         updated_by: 'test',
       });
       const comments: GhComment[] = [
-        { id: 42, user: { login: BOT_LOGIN }, body: `old text\n${MARKER}${existingState}-->\nmore` },
+        {
+          id: 42,
+          user: { login: BOT_LOGIN },
+          body: `old text\n${MARKER}${existingState}-->\nmore`,
+        },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
       vi.mocked(fakeGh.updateComment).mockResolvedValue(undefined);
 
       const newState = JSON.stringify({
@@ -276,7 +325,9 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
       vi.mocked(fakeGh.listComments).mockResolvedValue('[]');
       vi.mocked(fakeGh.createComment).mockResolvedValue(undefined);
 
-      await expect(manager.stateSave('/nonexistent/path.json')).rejects.toThrow('không tìm thấy file state');
+      await expect(manager.stateSave('/nonexistent/path.json')).rejects.toThrow(
+        'không tìm thấy file state',
+      );
     });
   });
 
@@ -284,7 +335,9 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
     it('throws when listComments throws', async () => {
       vi.mocked(fakeGh.listComments).mockRejectedValue(new Error('API error'));
 
-      await expect(manager.postWithState('output', {} as StateProps)).rejects.toThrow('không liệt kê được comment');
+      await expect(manager.postWithState('output', {})).rejects.toThrow(
+        'không liệt kê được comment',
+      );
     });
 
     it('creates new comment when no state comment exists', async () => {
@@ -320,9 +373,15 @@ describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
 
     it('updates existing comment when state comment exists', async () => {
       const comments: GhComment[] = [
-        { id: 99, user: { login: BOT_LOGIN }, body: 'old output\n<!-- sdlc-state:{"version":1}-->' },
+        {
+          id: 99,
+          user: { login: BOT_LOGIN },
+          body: 'old output\n<!-- sdlc-state:{"version":1}-->',
+        },
       ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(JSON.stringify(comments));
+      vi.mocked(fakeGh.listComments).mockResolvedValue(
+        JSON.stringify(comments),
+      );
       vi.mocked(fakeGh.updateComment).mockResolvedValue(undefined);
 
       const state: StateProps = {

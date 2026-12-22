@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
-import { RetryFacade } from '../../src/scripts/retry/RetryFacade';
+import { describe, expect, it, vi } from 'vitest';
+
 import { BackoffScheduler } from '../../src/scripts/retry/BackoffScheduler';
+import { RetryFacade } from '../../src/scripts/retry/RetryFacade';
 
 describe('RetryFacade', () => {
   it('execute delegate đến RetryExecutor', async () => {
@@ -33,6 +34,8 @@ describe('RetryFacade', () => {
 
   it('ném khi options không hợp lệ', () => {
     expect(() => new RetryFacade({ maxAttempts: 0, baseSeconds: 1 })).toThrow();
-    expect(() => new RetryFacade({ maxAttempts: 3, baseSeconds: -1 })).toThrow();
+    expect(
+      () => new RetryFacade({ maxAttempts: 3, baseSeconds: -1 }),
+    ).toThrow();
   });
 });

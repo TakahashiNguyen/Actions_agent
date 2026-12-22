@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
 import { ConfigBlockReader } from '../../src/scripts/claude_setup/ConfigBlockReader';
 
 const CONFIG = `

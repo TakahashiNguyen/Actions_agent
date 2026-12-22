@@ -64,10 +64,10 @@ export class GhApiClient implements GhApiLike {
         per_page: 100,
       },
     );
-    const items = data as unknown as Array<{
+    const items: Array<{
       number: number;
       head: { ref: string };
-    }>;
+    }> = data;
     return JSON.stringify(
       items.map(item => ({
         id: item.number,
@@ -117,11 +117,13 @@ export class GhApiClient implements GhApiLike {
     return data.head?.repo?.full_name ?? '';
   }
 
-  private splitRepository(repository: string): [string, string] {
+  private splitRepository(repository: string): string[] {
     const parts = repository.split('/');
     if (parts.length !== 2 || !parts[0] || !parts[1]) {
       throw new Error(`Lỗi: repository không hợp lệ: ${repository}`);
     }
-    return [parts[0], parts[1]] as [string, string];
+    const owner = parts[0];
+    const repo = parts[1];
+    return [owner, repo];
   }
 }

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
 import {
   ClaudeInvokerResult,
   ClaudeInvokerResultSchema,
@@ -64,8 +65,9 @@ describe('ClaudeInvokerResult', () => {
     });
 
     it('constructor chống dữ liệu hợp lệ (zod)', () => {
-      expect(() =>
-        new ClaudeInvokerResult({ role: '', success: true, durationMs: 0 }),
+      expect(
+        () =>
+          new ClaudeInvokerResult({ role: '', success: true, durationMs: 0 }),
       ).toThrow();
     });
   });

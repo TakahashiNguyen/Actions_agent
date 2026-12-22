@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ConfigReader } from '../../src/scripts/claude_invoke/ConfigReader';
 
 // Nội dung config thật (sdlc.config.yml trong repo) để test bám hành vi
 // thực tế: mock fs.readFileSync trả đúng nội dung này, không đọc file thật.
@@ -24,9 +26,9 @@ vi.mock('fs', () => ({
   readFileSync: (...args: unknown[]) => readFileSyncMock(...args),
 }));
 
-const { ConfigReader } = await vi.importActual<
-  typeof import('../../src/scripts/claude_invoke/ConfigReader')
->('../../src/scripts/claude_invoke/ConfigReader');
+const { ConfigReader } = await vi.importActual<ConfigReader>(
+  '../../src/scripts/claude_invoke/ConfigReader',
+);
 
 describe('ConfigReader (stub fs.readFileSync với nội dung config thật)', () => {
   beforeEach(() => {
@@ -57,8 +59,6 @@ describe('ConfigReader (stub fs.readFileSync với nội dung config thật)', (
   it('đọc đúng file sdlc.config.yml', () => {
     ConfigReader.getDefaultModel();
     expect(readFileSyncMock).toHaveBeenCalledTimes(1);
-    expect(readFileSyncMock.mock.calls[0][0]).toContain(
-      'sdlc.config.yml',
-    );
+    expect(readFileSyncMock.mock.calls[0][0]).toContain('sdlc.config.yml');
   });
 });

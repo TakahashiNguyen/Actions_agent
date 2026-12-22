@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { StateFallback } from '../../src/scripts/state/StateFallback';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import type { GhApiLike } from '../../src/scripts/state/GhApiClient';
-import { StatePhase } from '../../src/scripts/state/StatePhase';
+import { StateFallback } from '../../src/scripts/state/StateFallback';
 import type { SolutionEntry } from '../../src/scripts/state/StateModels';
+import { StatePhase } from '../../src/scripts/state/StatePhase';
 
 describe('StateFallback (inject fake GhApiLike, no Octokit)', () => {
   let fakeGh: GhApiLike;
@@ -40,7 +41,9 @@ describe('StateFallback (inject fake GhApiLike, no Octokit)', () => {
   });
 
   it('build returns AWAITING_SELECTION with label sdlc:awaiting-selection', async () => {
-    vi.mocked(fakeGh.listLabels).mockResolvedValue('sdlc:awaiting-selection\nbug');
+    vi.mocked(fakeGh.listLabels).mockResolvedValue(
+      'sdlc:awaiting-selection\nbug',
+    );
     vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
 
     const state = await fallback.build('owner/repo', 2);
@@ -87,8 +90,20 @@ describe('StateFallback (inject fake GhApiLike, no Octokit)', () => {
 
   it('build parses solutions from listPulls JSON', async () => {
     const pullsJson = JSON.stringify([
-      { id: 10, branch: 'feature/a', status: 'open', gate: 'pending', rounds: 0 },
-      { id: 11, branch: 'feature/b', status: 'selected', gate: 'pass', rounds: 2 },
+      {
+        id: 10,
+        branch: 'feature/a',
+        status: 'open',
+        gate: 'pending',
+        rounds: 0,
+      },
+      {
+        id: 11,
+        branch: 'feature/b',
+        status: 'selected',
+        gate: 'pass',
+        rounds: 2,
+      },
     ]);
     vi.mocked(fakeGh.listLabels).mockResolvedValue('');
     vi.mocked(fakeGh.listPulls).mockResolvedValue(pullsJson);

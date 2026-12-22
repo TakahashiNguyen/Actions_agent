@@ -1,12 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Octokit } from '@octokit/rest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { PermissionChecker } from '../../src/scripts/commands/PermissionChecker';
 
 vi.mock('@octokit/rest', () => ({
   Octokit: vi.fn(),
 }));
 
-const MockedOctokit = Octokit as unknown as ReturnType<typeof vi.fn>;
+const MockedOctokit = Octokit;
 
 describe('PermissionChecker', () => {
   const origRepo = process.env.GITHUB_REPOSITORY;
@@ -39,7 +40,9 @@ describe('PermissionChecker', () => {
 
   it('lấy repository từ env và trả về quyền từ GitHub API', async () => {
     process.env.GITHUB_REPOSITORY = 'owner/repo';
-    const getPerm = vi.fn().mockResolvedValue({ data: { permission: 'write' } });
+    const getPerm = vi
+      .fn()
+      .mockResolvedValue({ data: { permission: 'write' } });
     MockedOctokit.mockImplementation(function () {
       this.rest = {
         repos: { getCollaboratorPermissionLevel: getPerm },

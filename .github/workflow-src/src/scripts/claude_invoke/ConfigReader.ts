@@ -33,7 +33,7 @@ function findRoleBlocks(content: string): RegExpMatchArray[] {
   const blocks: RegExpMatchArray[] = [];
   let match: RegExpExecArray | null;
   while ((match = roleRegex.exec(content)) !== null) {
-    blocks.push(match as RegExpMatchArray);
+    blocks.push(match);
   }
   return blocks;
 }
@@ -51,8 +51,8 @@ function parseRoleBlocks(content: string): {
   const blocks = findRoleBlocks(content);
 
   for (const block of blocks) {
-    const role = block[1] as string;
-    const blockText = block[0] as string;
+    const role = String(block[1]);
+    const blockText = String(block[0]);
 
     // models_override cho role - tìm dòng "model: value" bên trong block role
     const modelRegex = /^ {4}model:\s*([^\s#]+)/gm;
@@ -90,7 +90,8 @@ function parseRoleBlocks(content: string): {
 }
 
 export class ConfigReader {
-  private static readonly configPath = path.resolve(process.cwd(), CONFIG_FILE);
+  /** Đường dẫn đến file config (có thể được override khi test). */
+  static configPath = path.resolve(process.cwd(), CONFIG_FILE);
 
   /** Đọc và parse file YAML đơn giản bằng regex/string */
   private static parseConfig(): ConfigReaderConfig {
@@ -98,17 +99,17 @@ export class ConfigReader {
 
     return {
       defaultModel: getSimpleKey(content, 'default_model') ?? 'auto',
-      modelsOverride: {} as Record<string, string>,
+      modelsOverride: {},
       maxTurns: (() => {
         const v = getSimpleKey(content, 'max_turns');
-        return v ? parseInt(v, 10) : 40;
+        return v !== undefined && v !== null ? parseInt(v, 10) : 40;
       })(),
       timeoutMinutes: (() => {
         const v = getSimpleKey(content, 'timeout_minutes');
-        return v ? parseInt(v, 10) : 30;
+        return v !== undefined && v !== null ? parseInt(v, 10) : 30;
       })(),
-      skills: {} as Record<string, string[]>,
-      plugins: {} as Record<string, string[]>,
+      skills: {},
+      plugins: {},
     };
   }
 
@@ -149,13 +150,13 @@ export class ConfigReader {
   /** Lấy skills cho role */
   public static getSkills(role: string): string[] {
     const { skills } = this.parseFullConfig();
-    return skills[role] || [];
+    return skills[role] !== undefined ? skills[role] : [];
   }
 
   /** Lấy plugins cho role */
   public static getPlugins(role: string): string[] {
     const { plugins } = this.parseFullConfig();
-    return plugins[role] || [];
+    return plugins[role] !== undefined ? plugins[role] : [];
   }
 
   /** Lấy branch đích cho lệnh /merge (được ghi đè bằng merge_base_branch trong config, rỗng -> default_branch). */

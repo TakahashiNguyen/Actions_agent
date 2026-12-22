@@ -1,4 +1,5 @@
 import { Anthropic } from '@anthropic-ai/sdk';
+
 import { AuthHeaderBuilder } from './AuthHeaderBuilder';
 import {
   ClaudeInvokerResult,
@@ -62,7 +63,7 @@ async function withRetry(
 
 export interface ClaudeInvokerOptions {
   role: string;
-  userInput: string;
+  userInput: string | undefined;
 }
 
 export class ClaudeInvoker {
@@ -73,9 +74,10 @@ export class ClaudeInvoker {
     this.options = options;
     const authResult = AuthHeaderBuilder.build();
     this.anthropic = new Anthropic({
-      apiKey: authResult.authHeader
-        ? authResult.authHeader.replace(/^Bearer\s+/, '')
-        : undefined,
+      apiKey:
+        authResult.authHeader !== undefined && authResult.authHeader !== null
+          ? authResult.authHeader.replace(/^Bearer\s+/, '')
+          : undefined,
     });
   }
 
@@ -108,7 +110,7 @@ export class ClaudeInvoker {
 
     const ctxConfig = {
       defaultModel,
-      modelsOverride: {} as Record<string, string>,
+      modelsOverride: {},
       maxTurns,
       timeoutMinutes,
       skills: skillsRecord,
@@ -141,7 +143,7 @@ export class ClaudeInvoker {
         // Ghép các block text thành chuỗi output
         const texts = response.content
           .filter(block => block.type === 'text')
-          .map(block => (block as Anthropic.TextBlock).text);
+          .map(block => block.text);
         return texts.join('\n');
       },
       retryConfig.maxAttempts,

@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
 import { CommandValidator } from '../../src/scripts/commands/CommandValidator';
 
 describe('CommandValidator', () => {
@@ -13,14 +14,11 @@ describe('CommandValidator', () => {
     '/tester',
     '/qa',
     '/auto',
-    '/choose',
-    '/combine',
-    '/new',
     '/merge',
     '/help',
   ];
 
-  it.each(validCommands)('chấp nhận lệnh hợp lệ %s', (cmd) => {
+  it.each(validCommands)('chấp nhận lệnh hợp lệ %s', cmd => {
     expect(validator.validate(cmd)).toEqual({ valid: true });
   });
 

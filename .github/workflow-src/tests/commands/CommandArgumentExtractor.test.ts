@@ -1,11 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
 import { CommandArgumentExtractor } from '../../src/scripts/commands/CommandArgumentExtractor';
 
 describe('CommandArgumentExtractor', () => {
   const extractor = new CommandArgumentExtractor();
 
   it('trích xuất argument sau lệnh trên cùng dòng', () => {
-    expect(extractor.extractArgument('/po làm rõ yêu cầu', '/po')).toBe('làm rõ yêu cầu');
+    expect(extractor.extractArgument('/po làm rõ yêu cầu', '/po')).toBe(
+      'làm rõ yêu cầu',
+    );
   });
 
   it('trả chuỗi rỗng khi không có argument', () => {

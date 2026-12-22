@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { StateSchema, SolutionEntrySchema } from '../../src/scripts/state/StateSchema';
+
 import { StatePhase } from '../../src/scripts/state/StatePhase';
+import {
+  SolutionEntrySchema,
+  StateSchema,
+} from '../../src/scripts/state/StateSchema';
 
 const validState = {
   version: 1,
@@ -44,22 +48,22 @@ describe('StateSchema', () => {
   });
 
   it('từ chối thiếu trường bắt buộc version', () => {
-    const { version, ...rest } = validState;
+    const { version: _version, ...rest } = validState;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 
   it('từ chối thiếu trường bắt buộc issue', () => {
-    const { issue, ...rest } = validState;
+    const { issue: _issue, ...rest } = validState;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 
   it('từ chối thiếu trường bắt buộc phase', () => {
-    const { phase, ...rest } = validState;
+    const { phase: _phase, ...rest } = validState;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 
   it('từ chối thiếu trường bắt buộc updated_by', () => {
-    const { updated_by, ...rest } = validState;
+    const { updated_by: _updated_by, ...rest } = validState;
     expect(() => StateSchema.parse(rest)).toThrow(z.ZodError);
   });
 
@@ -76,9 +80,9 @@ describe('StateSchema', () => {
   });
 
   it('từ chối phase không hợp lệ', () => {
-    expect(() =>
-      StateSchema.parse({ ...validState, phase: 'closed' as any }),
-    ).toThrow(z.ZodError);
+    expect(() => StateSchema.parse({ ...validState, phase: 'closed' })).toThrow(
+      z.ZodError,
+    );
   });
 
   it('từ chối updated_at không phải datetime', () => {
@@ -88,15 +92,15 @@ describe('StateSchema', () => {
   });
 
   it('từ chối updated_by rỗng', () => {
-    expect(() =>
-      StateSchema.parse({ ...validState, updated_by: '' }),
-    ).toThrow(z.ZodError);
+    expect(() => StateSchema.parse({ ...validState, updated_by: '' })).toThrow(
+      z.ZodError,
+    );
   });
 
   it('từ chối selected không phải số hoặc null', () => {
-    expect(() =>
-      StateSchema.parse({ ...validState, selected: 'abc' as any }),
-    ).toThrow(z.ZodError);
+    expect(() => StateSchema.parse({ ...validState, selected: 'abc' })).toThrow(
+      z.ZodError,
+    );
   });
 });
 
@@ -123,9 +127,9 @@ describe('SolutionEntrySchema', () => {
     expect(() => SolutionEntrySchema.parse({ ...validEntry, id: -1 })).toThrow(
       z.ZodError,
     );
-    expect(() =>
-      SolutionEntrySchema.parse({ ...validEntry, id: 1.5 }),
-    ).toThrow(z.ZodError);
+    expect(() => SolutionEntrySchema.parse({ ...validEntry, id: 1.5 })).toThrow(
+      z.ZodError,
+    );
   });
 
   it('từ chối branch rỗng', () => {
@@ -136,13 +140,16 @@ describe('SolutionEntrySchema', () => {
 
   it('từ chối status không hợp lệ', () => {
     expect(() =>
-      SolutionEntrySchema.parse({ ...validEntry, status: 'unknown' as any }),
+      SolutionEntrySchema.parse({
+        ...validEntry,
+        status: 'unknown',
+      }),
     ).toThrow(z.ZodError);
   });
 
   it('từ chối gate không hợp lệ', () => {
     expect(() =>
-      SolutionEntrySchema.parse({ ...validEntry, gate: 'ok' as any }),
+      SolutionEntrySchema.parse({ ...validEntry, gate: 'ok' }),
     ).toThrow(z.ZodError);
   });
 

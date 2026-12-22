@@ -22,8 +22,8 @@ export interface ContextLoaderResult {
 
 /** Nạp role prompt (.md) và skill (.md) vào chuỗi context */
 export class ContextLoader {
-  private static readonly rolesDir = path.resolve(process.cwd(), ROLES_DIR);
-  private static readonly skillsDir = path.resolve(process.cwd(), SKILLS_DIR);
+  static rolesDir = path.resolve(process.cwd(), ROLES_DIR);
+  static skillsDir = path.resolve(process.cwd(), SKILLS_DIR);
 
   /** Đọc file role prompt và kết hợp với skill */
   public static loadContext(
@@ -43,7 +43,8 @@ export class ContextLoader {
     }
 
     // Nạp skills theo role (các file .md theo thứ tự trong config)
-    const skillFiles = config.skills[role] || [];
+    const skillFiles =
+      config.skills[role] !== undefined ? config.skills[role] : [];
     for (const skillName of skillFiles) {
       const skillFile = path.join(ContextLoader.skillsDir, `${skillName}.md`);
       if (fs.existsSync(skillFile)) {
@@ -55,7 +56,8 @@ export class ContextLoader {
     }
 
     // Nạp plugins theo role (các tên plugin theo thứ tự trong config)
-    const pluginNames = config.plugins[role] || [];
+    const pluginNames =
+      config.plugins[role] !== undefined ? config.plugins[role] : [];
     for (const pluginName of pluginNames) {
       plugins.push(pluginName);
     }

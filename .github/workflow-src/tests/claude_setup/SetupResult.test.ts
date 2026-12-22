@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { SetupResult, SetupResultSchema } from '../../src/scripts/claude_setup/SetupResult';
+import { describe, expect, it } from 'vitest';
+
+import {
+  SetupResult,
+  SetupResultSchema,
+} from '../../src/scripts/claude_setup/SetupResult';
 
 describe('SetupResult', () => {
   const base = {
@@ -24,7 +28,10 @@ describe('SetupResult', () => {
 
     it('schema không enforce phần tử mảng không rỗng (hành vi của source)', () => {
       // SetupResultSchema chỉ dùng z.array(z.string()), cho phép phần tử rỗng.
-      const parsed = SetupResultSchema.parse({ ...base, installedPlugins: ['p1', ''] });
+      const parsed = SetupResultSchema.parse({
+        ...base,
+        installedPlugins: ['p1', ''],
+      });
       expect(parsed.installedPlugins).toEqual(['p1', '']);
     });
   });

@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { StateSchemaValidator } from '../../src/scripts/state/StateSchemaValidator';
+import { describe, expect, it } from 'vitest';
+
 import { StatePhase } from '../../src/scripts/state/StatePhase';
+import { StateSchemaValidator } from '../../src/scripts/state/StateSchemaValidator';
 
 const validator = new StateSchemaValidator();
 
@@ -38,14 +39,12 @@ describe('StateSchemaValidator', () => {
   });
 
   it('isValid trả false với state thiếu trường', () => {
-    const { updated_by, ...rest } = validState;
+    const { updated_by: _updated_by, ...rest } = validState;
     expect(validator.isValid(rest)).toBe(false);
   });
 
   it('isValid trả false với phase không hợp lệ', () => {
-    expect(
-      validator.isValid({ ...validState, phase: 'closed' as any }),
-    ).toBe(false);
+    expect(validator.isValid({ ...validState, phase: 'closed' })).toBe(false);
   });
 
   it('isValid trả false với dữ liệu không phải object', () => {

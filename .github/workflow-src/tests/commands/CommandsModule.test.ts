@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CommandType } from '../../src/scripts/commands/CommandType';
 import { CommandsModule } from '../../src/scripts/commands/CommandsModule';
 import { PermissionChecker } from '../../src/scripts/commands/PermissionChecker';
-import { CommandType } from '../../src/scripts/commands/CommandType';
 
 describe('CommandsModule', () => {
   const origRepo = process.env.GITHUB_REPOSITORY;
@@ -30,8 +31,8 @@ describe('CommandsModule', () => {
     const module = new CommandsModule();
     const cmd = module.parseCommand('/po làm chi tiết yêu cầu');
     expect(cmd).not.toBeNull();
-    expect(cmd!.getType()).toBe(CommandType.PO);
-    expect(cmd!.getRaw()).toBe('/po làm chi tiết yêu cầu');
+    expect(cmd?.getType()).toBe(CommandType.PO);
+    expect(cmd?.getRaw()).toBe('/po làm chi tiết yêu cầu');
   });
 
   it('parseCommand trả về null khi không có lệnh', () => {
@@ -42,8 +43,16 @@ describe('CommandsModule', () => {
 
   it('extractArgument lấy đối số sau lệnh', () => {
     const module = new CommandsModule();
-    expect(module.extractArgument('/choose 2', '/choose')).toBe('2');
-    expect(module.extractArgument('x\n/combine 1+3\n', '/combine')).toBe('1+3');
+    expect(module.extractArgument('/po làm rõ', '/po')).toBe('làm rõ');
+    expect(module.extractArgument('/architect new ý tưởng', '/architect')).toBe(
+      'new ý tưởng',
+    );
+    expect(module.extractArgument('/devops choose 2', '/devops')).toBe(
+      'choose 2',
+    );
+    expect(module.extractArgument('/dev combine 1+3', '/dev')).toBe(
+      'combine 1+3',
+    );
     expect(module.extractArgument('không có lệnh', '/po')).toBe('');
   });
 

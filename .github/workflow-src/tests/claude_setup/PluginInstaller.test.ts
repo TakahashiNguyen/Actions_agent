@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
 import { AcceptCommandMap } from '../../src/scripts/claude_setup/AcceptCommandMap';
 import { PluginInstaller } from '../../src/scripts/claude_setup/PluginInstaller';
 
@@ -66,7 +67,7 @@ describe('PluginInstaller', () => {
     let used = '';
     const inst = new PluginInstaller({
       cmd: 'claude-code',
-      run: async (cmd, args) => {
+      run: async (cmd, _args) => {
         used = cmd;
         return { ok: true };
       },

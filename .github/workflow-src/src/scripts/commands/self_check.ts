@@ -54,19 +54,13 @@ assert(
 );
 
 // extractArgument
-const arg1 = extractor.extractArgument('/choose 2\n/po\n', '/choose');
-assert(arg1 === '2', `extractArgument choose should be "2", got "${arg1}"`);
-
-const arg2 = extractor.extractArgument('/combine 1+3\n', '/combine');
-assert(
-  arg2 === '1+3',
-  `extractArgument combine should be "1+3", got "${arg2}"`,
+const arg1 = extractor.extractArgument(
+  '/po làm rõ\n/architect new ý tưởng\n',
+  '/architect',
 );
-
-const arg3 = extractor.extractArgument('/new ý tưởng mới\n', '/new');
 assert(
-  arg3 === 'ý tưởng mới',
-  `extractArgument new should be "ý tưởng mới", got "${arg3}"`,
+  arg1 === 'new ý tưởng',
+  `extractArgument architect new should be "new ý tưởng", got "${arg1}"`,
 );
 
 const arg4 = extractor.extractArgument('/po\n', '/po');

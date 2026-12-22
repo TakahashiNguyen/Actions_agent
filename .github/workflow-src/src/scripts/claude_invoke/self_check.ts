@@ -2,9 +2,9 @@
  * Self-check assert-based cho module claude_invoke.
  * Kiểm tra: ConfigReader parsing, ModelResolver, ContextLoader với file tạm.
  */
-
 import * as fs from 'fs';
 import * as path from 'path';
+
 import { ConfigReader } from './ConfigReader';
 import { ContextLoader } from './ContextLoader';
 import { ModelResolver } from './ModelResolver';
@@ -32,9 +32,8 @@ function cleanup(): void {
 }
 
 // Override ConfigReader (static readonly) trỏ tới config test
-const testConfigPath = setupTestConfig();
-(ConfigReader as unknown as Record<string, string>)['configPath'] =
-  testConfigPath;
+const configPath = setupTestConfig();
+ConfigReader.configPath = configPath;
 
 try {
   // Test ConfigReader
@@ -62,8 +61,10 @@ try {
   }
   console.log('ConfigReader: ALL TESTS PASSED');
 } finally {
-  (ConfigReader as unknown as Record<string, string>)['configPath'] =
-    path.resolve(process.cwd(), '.github/workflows/config/sdlc.config.yml');
+  ConfigReader.configPath = path.resolve(
+    process.cwd(),
+    '.github/workflows/config/sdlc.config.yml',
+  );
   cleanup();
 }
 
@@ -115,11 +116,10 @@ try {
     '---\ntitle: Conventions\n---\n- Sử dụng TypeScript strict mode\n',
   );
 
-  const loader = ContextLoader as unknown as Record<string, string>;
-  const origRolesDir = loader['rolesDir'];
-  const origSkillsDir = loader['skillsDir'];
-  loader['rolesDir'] = tempRoleDir;
-  loader['skillsDir'] = tempSkillsDir;
+  const origRolesDir = ContextLoader.rolesDir;
+  const origSkillsDir = ContextLoader.skillsDir;
+  ContextLoader.rolesDir = tempRoleDir;
+  ContextLoader.skillsDir = tempSkillsDir;
 
   try {
     const ctxResult = ContextLoader.loadContext('architect', {
@@ -145,8 +145,8 @@ try {
     }
     console.log('ContextLoader: ALL TESTS PASSED');
   } finally {
-    loader['rolesDir'] = origRolesDir;
-    loader['skillsDir'] = origSkillsDir;
+    ContextLoader.rolesDir = origRolesDir;
+    ContextLoader.skillsDir = origSkillsDir;
   }
 } finally {
   fs.rmSync(tempRoleDir, { recursive: true, force: true });

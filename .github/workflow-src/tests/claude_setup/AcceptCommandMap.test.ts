@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
 import { AcceptCommandMap } from '../../src/scripts/claude_setup/AcceptCommandMap';
 
 describe('AcceptCommandMap', () => {

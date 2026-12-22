@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { SkillChecker } from '../../src/scripts/claude_setup/SkillChecker';
 import * as fs from 'fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { SkillChecker } from '../../src/scripts/claude_setup/SkillChecker';
 
 describe('SkillChecker', () => {
   const DIR = '/tmp/sdlc-skills-test';

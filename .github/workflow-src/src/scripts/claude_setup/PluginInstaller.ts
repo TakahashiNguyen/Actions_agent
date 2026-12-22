@@ -1,5 +1,6 @@
 import * as cp from 'child_process';
 import { z } from 'zod';
+
 import { AcceptCommandMap } from './AcceptCommandMap';
 
 const NonEmptyString = z.string().min(1);
@@ -78,7 +79,7 @@ export class PluginInstaller {
     for (const plugin of plugins) {
       const accept = this.acceptCommandMap.get(plugin);
       const args = ['plugin', 'install', '--yes'];
-      if (accept) {
+      if (accept !== undefined && accept !== null) {
         args.push('--accept-command', accept);
       }
       args.push(plugin);

@@ -1,15 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ContextLoader } from '../../src/scripts/claude_invoke/ContextLoader';
 
 const ROLES_DIR = path.resolve(process.cwd(), '.github/workflows/config/roles');
-const SKILLS_DIR = path.resolve(
-  process.cwd(),
-  '.github/workflows/skills',
-);
+const SKILLS_DIR = path.resolve(process.cwd(), '.github/workflows/skills');
 
 const config = {
   defaultModel: 'claude-sonnet-4-20250514',
-  modelsOverride: {} as Record<string, string>,
+  modelsOverride: {},
   maxTurns: 40,
   timeoutMinutes: 30,
   skills: { dev: ['sdlc-conventions'] },
@@ -24,14 +23,16 @@ vi.mock('fs', () => ({
   readFileSync: (...args: unknown[]) => readFileSyncMock(...args),
 }));
 
-const { ContextLoader } = await vi.importActual<
-  typeof import('../../src/scripts/claude_invoke/ContextLoader')
->('../../src/scripts/claude_invoke/ContextLoader');
+const { ContextLoader } = await vi.importActual<ContextLoader>(
+  '../../src/scripts/claude_invoke/ContextLoader',
+);
 
 describe('ContextLoader (stub fs, không đọc file thật)', () => {
   beforeEach(() => {
     existsSyncMock = vi.fn(() => false);
-    readFileSyncMock = vi.fn(() => { throw new Error('unexpected read'); });
+    readFileSyncMock = vi.fn(() => {
+      throw new Error('unexpected read');
+    });
   });
 
   afterEach(() => {
@@ -48,8 +49,8 @@ describe('ContextLoader (stub fs, không đọc file thật)', () => {
   });
 
   it('nạp role prompt khi file role tồn tại', () => {
-    existsSyncMock.mockImplementation((p: string) =>
-      p === path.join(ROLES_DIR, 'dev.md'),
+    existsSyncMock.mockImplementation(
+      (p: string) => p === path.join(ROLES_DIR, 'dev.md'),
     );
     readFileSyncMock.mockImplementation((p: string) => {
       if (p === path.join(ROLES_DIR, 'dev.md')) return 'role prompt dev';
@@ -63,8 +64,8 @@ describe('ContextLoader (stub fs, không đọc file thật)', () => {
   });
 
   it('nạp skill theo danh sách config và trả tên skill đã nạp', () => {
-    existsSyncMock.mockImplementation((p: string) =>
-      p === path.join(SKILLS_DIR, 'sdlc-conventions.md'),
+    existsSyncMock.mockImplementation(
+      (p: string) => p === path.join(SKILLS_DIR, 'sdlc-conventions.md'),
     );
     readFileSyncMock.mockImplementation((p: string) => {
       if (p === path.join(SKILLS_DIR, 'sdlc-conventions.md'))

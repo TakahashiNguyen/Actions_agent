@@ -1,5 +1,4 @@
 import { Command } from './Command';
-import type { CommandType } from './CommandType';
 import { CommandValidator } from './CommandValidator';
 
 export class CommandParser {
@@ -15,7 +14,7 @@ export class CommandParser {
         if (!validation.valid) {
           return null;
         }
-        return new Command({ type: token as CommandType, raw: trimmed });
+        return new Command({ type: token, raw: trimmed });
       }
     }
     return null;

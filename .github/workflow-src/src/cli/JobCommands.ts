@@ -1,8 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { simpleGit, SimpleGit } from 'simple-git';
-import type { StateProps } from '../scripts/state/StateModels';
-import { StatePhase } from '../scripts/state/StatePhase';
+import { simpleGit } from 'simple-git';
+import type { SimpleGit } from 'simple-git';
+
+import { StatePhase, type StateProps } from '../scripts/state';
+
 import { CliCommands, initialPhaseState } from './CliCommands';
 
 /**
@@ -42,7 +44,7 @@ export function isProtected(file: string): boolean {
 
 function setOutput(name: string, value: string): void {
   const output = process.env.GITHUB_OUTPUT;
-  if (output) {
+  if (output !== undefined) {
     fs.appendFileSync(output, `${name}=${value}\n`);
   } else {
     console.log(`${name}=${value}`);
@@ -318,6 +320,8 @@ export class JobCommands extends CliCommands {
     let round = 0;
     const deadline = Date.now() + COMBINE_TIMEOUT_MIN * 60 * 1000;
 
+    // Lặp cố định số vòng (COMBINE_MAX_ROUNDS) hoặc đến deadline; break ở trong thân.
+    // eslint-disable-next-line no-constant-condition
     while (true) {
       if (!p1Merged && !(await hasMergeHead())) {
         try {

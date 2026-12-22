@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
 import { GateResult, GateResultSchema } from '../../src/domain/GateResult';
 
 describe('GateResult', () => {
@@ -20,15 +21,22 @@ describe('GateResult', () => {
   });
 
   it('ném lỗi khi gate không hợp lệ', () => {
-    expect(() => GateResultSchema.parse({ gate: 'deploy', pass: true } as any)).toThrow();
+    expect(() =>
+      GateResultSchema.parse({ gate: 'deploy', pass: true }),
+    ).toThrow();
   });
 
   it('ném lỗi khi pass thiếu', () => {
-    expect(() => GateResultSchema.parse({ gate: 'ci' } as any)).toThrow();
+    expect(() => GateResultSchema.parse({ gate: 'ci' })).toThrow();
   });
 
   it('getter trả về đúng giá trị', () => {
-    const g = new GateResult({ gate: 'test', pass: false, details: 'x', blockedBy: ['y'] });
+    const g = new GateResult({
+      gate: 'test',
+      pass: false,
+      details: 'x',
+      blockedBy: ['y'],
+    });
     expect(g.getGate()).toBe('test');
     expect(g.isPass()).toBe(false);
     expect(g.getDetails()).toBe('x');
@@ -37,6 +45,11 @@ describe('GateResult', () => {
 
   it('toJSON trả về object chuẩn', () => {
     const g = new GateResult({ gate: 'review', pass: true });
-    expect(g.toJSON()).toEqual({ gate: 'review', pass: true, details: undefined, blockedBy: undefined });
+    expect(g.toJSON()).toEqual({
+      gate: 'review',
+      pass: true,
+      details: undefined,
+      blockedBy: undefined,
+    });
   });
 });

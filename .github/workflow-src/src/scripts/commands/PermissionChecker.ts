@@ -58,11 +58,13 @@ export class PermissionChecker {
     return perm === 'admin' || perm === 'maintain' || perm === 'write';
   }
 
-  private splitRepository(repository: string): [string, string] {
+  private splitRepository(repository: string): string[] {
     const parts = repository.split('/');
     if (parts.length !== 2 || !parts[0] || !parts[1]) {
       throw new Error(`Lỗi: repository không hợp lệ: ${repository}`);
     }
-    return [parts[0], parts[1]] as [string, string];
+    const owner = parts[0];
+    const repo = parts[1];
+    return [owner, repo];
   }
 }

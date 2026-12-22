@@ -1,4 +1,5 @@
 import * as z from 'zod';
+
 import type { AcceptCommandMap } from './AcceptCommandMap';
 import { ConfigBlockReader } from './ConfigBlockReader';
 import { PluginInstaller } from './PluginInstaller';
@@ -57,7 +58,7 @@ export class ClaudeSetupOrchestrator {
         .filter(r => r.success)
         .map(r => r.plugin);
       for (const r of installResult.results) {
-        if (r.error) {
+        if (r.error !== undefined && r.error !== null && r.error !== '') {
           errors.push(r.error);
           success = false;
         }

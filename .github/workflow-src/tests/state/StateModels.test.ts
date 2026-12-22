@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
 import type {
-  StateProps,
   SolutionEntry,
-  SolutionStatus,
   SolutionGate,
+  SolutionStatus,
+  StateProps,
 } from '../../src/scripts/state/StateModels';
 import { StatePhase } from '../../src/scripts/state/StatePhase';
 
@@ -75,7 +76,11 @@ describe('StateModels (interfaces)', () => {
     expect(withNumber.selected).toBe(3);
     expect(withNumber.combined_pr).toBe(7);
 
-    const withNull: StateProps = { ...state, selected: null, combined_pr: null };
+    const withNull: StateProps = {
+      ...state,
+      selected: null,
+      combined_pr: null,
+    };
     expect(withNull.selected).toBeNull();
     expect(withNull.combined_pr).toBeNull();
   });

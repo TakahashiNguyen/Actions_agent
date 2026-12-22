@@ -1,8 +1,9 @@
 import { z } from 'zod';
+
 import { CommandType } from './CommandType';
 
 export interface CommandProps {
-  type: CommandType;
+  type: string;
   raw: string;
   argument?: string;
 }
@@ -25,7 +26,7 @@ export class Command {
     this.argument = parsed.argument;
   }
 
-  getType(): CommandType {
+  getType(): string {
     return this.type;
   }
 

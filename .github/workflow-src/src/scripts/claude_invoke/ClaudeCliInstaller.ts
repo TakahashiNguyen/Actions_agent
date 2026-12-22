@@ -26,9 +26,12 @@ export class ClaudeCliInstaller {
   }
 
   private static hasAuth(): boolean {
-    const token = process.env.ANTHROPIC_AUTH_TOKEN?.trim();
-    const key = process.env.ANTHROPIC_API_KEY?.trim();
-    return Boolean(token || key);
+    const token = process.env.ANTHROPIC_AUTH_TOKEN;
+    const key = process.env.ANTHROPIC_API_KEY;
+    const hasToken =
+      token !== undefined && token !== null && token.trim().length > 0;
+    const hasKey = key !== undefined && key !== null && key.trim().length > 0;
+    return hasToken || hasKey;
   }
 
   /**

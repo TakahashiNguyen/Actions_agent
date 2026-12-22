@@ -1,12 +1,13 @@
 import { z } from 'zod';
-import { CommandSchema } from './../domain/Command';
-import { GateResultSchema } from './../domain/GateResult';
-import { RoleResultSchema } from './../domain/RoleResult';
-import { SdLCStateSchema } from './../domain/SdLCState';
-import { SolutionSchema } from './../domain/Solution';
 
-export { CommandType } from '../domain/CommandType';
-export type { CommandProps } from '../domain/Command';
+import { GateResultSchema } from '../domain/GateResult';
+import { RoleResultSchema } from '../domain/RoleResult';
+import { SdLCStateSchema } from '../domain/SdLCState';
+import { SolutionSchema } from '../domain/Solution';
+import { CommandSchema } from '../scripts/commands';
+
+export { CommandType } from '../scripts/commands';
+export type { CommandProps } from '../scripts/commands';
 export type {
   SolutionProps,
   SolutionStatus,
@@ -25,9 +26,7 @@ export const ValidCommands = z.enum([
   '/tester',
   '/qa',
   '/auto',
-  '/choose',
-  '/combine',
-  '/new',
+  '/merge',
   '/help',
 ]);
 

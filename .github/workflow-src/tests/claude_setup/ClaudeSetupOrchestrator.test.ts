@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { ClaudeSetupOrchestrator } from '../../src/scripts/claude_setup/ClaudeSetupOrchestrator';
 import * as fs from 'fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { ClaudeSetupOrchestrator } from '../../src/scripts/claude_setup/ClaudeSetupOrchestrator';
 
 describe('ClaudeSetupOrchestrator', () => {
   const DIR = '/tmp/sdlc-orch-test';
@@ -67,7 +68,10 @@ describe('ClaudeSetupOrchestrator', () => {
   });
 
   it('trả success=true khi không có plugin và skill nào', async () => {
-    fs.writeFileSync(CONFIG, `plugins:\n  architect:\nskills:\n  researcher:\n`);
+    fs.writeFileSync(
+      CONFIG,
+      `plugins:\n  architect:\nskills:\n  researcher:\n`,
+    );
     const orch = new ClaudeSetupOrchestrator({
       role: 'architect',
       configFile: CONFIG,
@@ -79,7 +83,10 @@ describe('ClaudeSetupOrchestrator', () => {
   });
 
   it('trả success=true khi role không có block trong config', async () => {
-    fs.writeFileSync(CONFIG, `plugins:\n  researcher: p1\nskills:\n  researcher: s1\n`);
+    fs.writeFileSync(
+      CONFIG,
+      `plugins:\n  researcher: p1\nskills:\n  researcher: s1\n`,
+    );
     const orch = new ClaudeSetupOrchestrator({
       role: 'architect',
       configFile: CONFIG,
@@ -89,14 +96,15 @@ describe('ClaudeSetupOrchestrator', () => {
   });
 
   it('chống role rỗng', () => {
-    expect(() =>
-      new ClaudeSetupOrchestrator({ role: '' }),
-    ).toThrow();
+    expect(() => new ClaudeSetupOrchestrator({ role: '' })).toThrow();
   });
 
   it('toJSON khớp với getters', async () => {
     fs.writeFileSync(CONFIG, `plugins:\n  architect:\nskills:\n  architect:\n`);
-    const orch = new ClaudeSetupOrchestrator({ role: 'architect', configFile: CONFIG });
+    const orch = new ClaudeSetupOrchestrator({
+      role: 'architect',
+      configFile: CONFIG,
+    });
     const result = await orch.run();
     const json = result.toJSON();
     expect(json).toEqual({

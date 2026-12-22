@@ -9,7 +9,9 @@ vi.mock('@octokit/rest', () => ({
   Octokit: vi.fn(() => ({
     rest: {
       pulls: { get: mockPullsGet },
-      repos: { getCollaboratorPermissionLevel: mockReposGetCollaboratorPermissionLevel },
+      repos: {
+        getCollaboratorPermissionLevel: mockReposGetCollaboratorPermissionLevel,
+      },
     },
   })),
 }));

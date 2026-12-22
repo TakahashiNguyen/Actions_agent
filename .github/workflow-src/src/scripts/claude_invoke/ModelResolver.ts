@@ -18,15 +18,23 @@ export class ModelResolver {
     roleOverride: string | null,
   ): string | null {
     // Ưu tiên model override cho role trong config
-    if (roleOverride && roleOverride !== 'auto' && roleOverride.length > 0) {
+    if (
+      roleOverride !== null &&
+      roleOverride !== undefined &&
+      roleOverride !== 'auto' &&
+      roleOverride.length > 0
+    ) {
       return roleOverride;
     }
 
     // Ưu tiên biến môi trường (lấy từ process.env)
     for (const envVar of ModelResolver.DEFAULT_MODEL_ENV_VARS) {
-      const value = process.env[envVar]?.trim().replace(/^"|"$/g, '');
-      if (value && value !== 'auto') {
-        return value;
+      const raw = process.env[envVar];
+      if (raw !== undefined && raw !== null) {
+        const value = raw.trim().replace(/^"|"$/g, '');
+        if (value !== '' && value !== 'auto') {
+          return value;
+        }
       }
     }
 

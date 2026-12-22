@@ -15,7 +15,11 @@ export class AuthHeaderBuilder {
   public static build(): AuthHeaderBuilderResult {
     // Ưu tiên ANTHROPIC_AUTH_TOKEN
     const authToken = process.env[this.authTokenEnv];
-    if (authToken && authToken.trim().length > 0) {
+    if (
+      authToken !== undefined &&
+      authToken !== null &&
+      authToken.trim().length > 0
+    ) {
       const header = `Bearer ${authToken.trim()}`;
       return {
         authHeader: header,
@@ -25,7 +29,7 @@ export class AuthHeaderBuilder {
 
     // Thử ANTHROPIC_API_KEY
     const apiKey = process.env[this.apiKeyEnv];
-    if (apiKey && apiKey.trim().length > 0) {
+    if (apiKey !== undefined && apiKey !== null && apiKey.trim().length > 0) {
       const header = `Bearer ${apiKey.trim()}`;
       return {
         authHeader: header,

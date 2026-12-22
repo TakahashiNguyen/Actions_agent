@@ -1,4 +1,5 @@
 import * as assert from 'node:assert';
+
 import type { GhApiLike } from './GhApiClient';
 import { StateFallback } from './StateFallback';
 import { StateManager } from './StateManager';

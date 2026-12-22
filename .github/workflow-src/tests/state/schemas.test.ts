@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+
 import { ValidCommands } from '../../src/validation/schemas';
 
 const validCommands = [
@@ -11,9 +12,6 @@ const validCommands = [
   '/tester',
   '/qa',
   '/auto',
-  '/choose',
-  '/combine',
-  '/new',
   '/help',
 ];
 
@@ -34,6 +32,6 @@ describe('validation/schemas (ValidCommands)', () => {
     expect(() => ValidCommands.parse('/invalid')).toThrow(z.ZodError);
     expect(() => ValidCommands.parse('')).toThrow(z.ZodError);
     expect(() => ValidCommands.parse('/DEV')).toThrow(z.ZodError);
-    expect(() => ValidCommands.parse(null as any)).toThrow(z.ZodError);
+    expect(() => ValidCommands.parse(null)).toThrow(z.ZodError);
   });
 });

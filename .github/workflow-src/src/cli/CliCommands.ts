@@ -1,11 +1,11 @@
-import * as fs from 'fs';
 import { Octokit } from '@octokit/rest';
-import { ClaudeInvoker } from '../scripts/claude_invoke/ClaudeInvoker';
-import { ClaudeSetupOrchestrator } from '../scripts/claude_setup/ClaudeSetupOrchestrator';
-import { CommandsModule } from '../scripts/commands/CommandsModule';
-import { StateManager } from '../scripts/state/StateManager';
-import type { SolutionEntry, StateProps } from '../scripts/state/StateModels';
-import { StatePhase } from '../scripts/state/StatePhase';
+import * as fs from 'fs';
+
+import { ClaudeInvoker } from '../scripts/claude_invoke';
+import { ClaudeSetupOrchestrator } from '../scripts/claude_setup';
+import { CommandsModule } from '../scripts/commands';
+import { StateManager, StatePhase } from '../scripts/state';
+import type { SolutionEntry, StateProps } from '../scripts/state';
 
 export function readFlag(argv: string[], flag: string): string | undefined {
   const i = argv.indexOf(flag);
@@ -80,16 +80,18 @@ export class CliCommands {
     return value;
   }
 
-  splitRepository(repository?: string): [string, string] {
+  splitRepository(repository?: string): string[] {
     const repo = repository ?? process.env.GITHUB_REPOSITORY;
-    if (!repo) {
+    if (repo === undefined || repo === '') {
       throw new Error('Lỗi: GITHUB_REPOSITORY chưa được thiết lập');
     }
     const parts = repo.split('/');
     if (parts.length !== 2 || !parts[0] || !parts[1]) {
       throw new Error(`Lỗi: repository không hợp lệ: ${repo}`);
     }
-    return [parts[0], parts[1]] as [string, string];
+    const owner = parts[0];
+    const repoName = parts[1];
+    return [owner, repoName];
   }
 
   async createCommentOnIssue(issueNumber: string, body: string): Promise<void> {
@@ -123,6 +125,7 @@ export class CliCommands {
 
   /** Lệnh /command mới nhất trong comment của user (bỏ qua bot) + body comment đó. */
   async latestUserCommand(issue: number): Promise<{
+    type: string;
     command: string;
     body: string;
   }> {
@@ -138,7 +141,11 @@ export class CliCommands {
       ? (userComments[userComments.length - 1].body ?? '')
       : '';
     const parsed = this.commands.parseCommand(body);
-    return { command: parsed?.getRaw().toLowerCase() ?? '', body };
+    return {
+      type: parsed?.getType() ?? '',
+      command: parsed?.getRaw().toLowerCase() ?? '',
+      body,
+    };
   }
 
   /** Job parse: chống bot + quyền write + validate lệnh. Đọc event từ env. */
@@ -148,7 +155,7 @@ export class CliCommands {
       process.env.ISSUE_USER_TYPE === 'Bot' ||
       process.env.ACTOR === 'github-actions[bot]';
     const issueNumber =
-      process.env.EVENT_ISSUE_NUMBER || process.env.EVENT_PR_NUMBER || '';
+      process.env.EVENT_ISSUE_NUMBER ?? process.env.EVENT_PR_NUMBER ?? '';
 
     if (isBot) {
       this.emitParse({ isBot: true, issueNumber: '', command: '' });
@@ -204,7 +211,7 @@ export class CliCommands {
     command: string;
   }): void {
     const output = process.env.GITHUB_OUTPUT;
-    if (output) {
+    if (output !== undefined && output !== '') {
       fs.appendFileSync(
         output,
         `is_bot=${result.isBot}\nissue_number=${result.issueNumber}\ncommand=${result.command}\n`,

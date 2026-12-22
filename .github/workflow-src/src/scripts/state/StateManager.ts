@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+
 import type { GhApiLike } from './GhApiClient';
 import { GhApiClient } from './GhApiClient';
 import { StateFallback } from './StateFallback';
@@ -33,7 +34,7 @@ export class StateManager {
     let comments: GhComment[];
     try {
       const raw = await this.gh.listComments(repository, issueNumber);
-      comments = JSON.parse(raw) as GhComment[];
+      comments = JSON.parse(raw);
     } catch {
       return '';
     }
@@ -46,7 +47,7 @@ export class StateManager {
     let comments: GhComment[];
     try {
       const raw = await this.gh.listComments(repository, issueNumber);
-      comments = JSON.parse(raw) as GhComment[];
+      comments = JSON.parse(raw);
     } catch {
       throw new Error(
         `Lỗi: không liệt kê được comment của issue ${issueNumber}`,
@@ -81,7 +82,7 @@ export class StateManager {
       return await this.fallback.build(repository, issueNumber);
     }
 
-    return result.data as StateProps;
+    return result.data;
   }
 
   async stateSave(input: string, issue?: number): Promise<void> {
@@ -112,7 +113,7 @@ export class StateManager {
     let comments: GhComment[];
     try {
       const rawComments = await this.gh.listComments(repository, issueNumber);
-      comments = JSON.parse(rawComments) as GhComment[];
+      comments = JSON.parse(rawComments);
     } catch {
       throw new Error(
         `Lỗi: không liệt kê được comment của issue ${issueNumber}`,
@@ -157,7 +158,7 @@ export class StateManager {
     let comments: GhComment[];
     try {
       const rawComments = await this.gh.listComments(repository, issueNumber);
-      comments = JSON.parse(rawComments) as GhComment[];
+      comments = JSON.parse(rawComments);
     } catch {
       throw new Error(
         `Lỗi: không liệt kê được comment của issue ${issueNumber}`,
@@ -179,13 +180,13 @@ export class StateManager {
     issueNumber: number;
   } {
     const repository = process.env.GITHUB_REPOSITORY;
-    if (!repository) {
+    if (repository === undefined || repository === '') {
       throw new Error('Lỗi: GITHUB_REPOSITORY bắt buộc');
     }
     let issueNumber = issue;
     if (issueNumber === undefined) {
       const raw = process.env.SDLC_ISSUE_NUMBER;
-      if (!raw) {
+      if (raw === undefined || raw === '') {
         throw new Error(
           'Lỗi: SDLC_ISSUE_NUMBER (issue chưa có state comment) bắt buộc',
         );

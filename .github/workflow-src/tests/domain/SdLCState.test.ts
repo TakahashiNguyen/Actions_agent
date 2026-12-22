@@ -1,14 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
+import type { SdLCStateProps } from '../../src/domain/SdLCState';
 import { SdLCState, SdLCStateSchema } from '../../src/domain/SdLCState';
 import { Solution } from '../../src/domain/Solution';
 
 describe('SdLCState', () => {
-  const baseProps = {
+  const baseProps: SdLCStateProps = {
     version: 1,
     issue: 42,
     phase: 'intake',
     autoStep: 0,
-    solutions: [] as Solution[],
+    solutions: [],
     remediation: {},
     updatedAt: '2026-01-01T00:00:00Z',
     updatedBy: 'bot',
@@ -22,24 +24,41 @@ describe('SdLCState', () => {
   });
 
   it('ném lỗi khi version không phải int dương', () => {
-    expect(() => SdLCStateSchema.parse({ ...baseProps, version: 0 } as any)).toThrow();
+    expect(() => SdLCStateSchema.parse({ ...baseProps, version: 0 })).toThrow();
   });
 
   it('ném lỗi khi updatedAt không phải datetime ISO', () => {
-    expect(() => SdLCStateSchema.parse({ ...baseProps, updatedAt: 'not-a-date' } as any)).toThrow();
+    expect(() =>
+      SdLCStateSchema.parse({ ...baseProps, updatedAt: 'not-a-date' }),
+    ).toThrow();
   });
 
   it('ném lỗi khi updatedBy rỗng', () => {
-    expect(() => SdLCStateSchema.parse({ ...baseProps, updatedBy: '' } as any)).toThrow();
+    expect(() =>
+      SdLCStateSchema.parse({ ...baseProps, updatedBy: '' }),
+    ).toThrow();
   });
 
   it('ném lỗi khi phase không hợp lệ', () => {
-    expect(() => SdLCStateSchema.parse({ ...baseProps, phase: 'deploy' } as any)).toThrow();
+    expect(() =>
+      SdLCStateSchema.parse({ ...baseProps, phase: 'deploy' }),
+    ).toThrow();
   });
 
   it('getter trả về đúng giá trị', () => {
-    const sol = new Solution({ id: 1, branch: 'main', status: 'open', gate: 'pending', rounds: 0 });
-    const state = new SdLCState({ ...baseProps, solutions: [sol], selected: 1, combinedPr: 5 });
+    const sol = new Solution({
+      id: 1,
+      branch: 'main',
+      status: 'open',
+      gate: 'pending',
+      rounds: 0,
+    });
+    const state = new SdLCState({
+      ...baseProps,
+      solutions: [sol],
+      selected: 1,
+      combinedPr: 5,
+    });
     expect(state.getVersion()).toBe(1);
     expect(state.getIssue()).toBe(42);
     expect(state.getPhase()).toBe('intake');

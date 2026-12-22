@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
 import { StateMarkerParser } from '../../src/scripts/state/StateMarkerParser';
 
 describe('StateMarkerParser', () => {
@@ -39,14 +40,17 @@ describe('StateMarkerParser', () => {
   });
 
   it('extractJson returns first marker when multiple exist', () => {
-    const body = '<!-- sdlc-state:{"first":1}-->\n<!-- sdlc-state:{"second":2}-->';
+    const body =
+      '<!-- sdlc-state:{"first":1}-->\n<!-- sdlc-state:{"second":2}-->';
     expect(parser.extractJson(body)).toBe('{"first":1}');
   });
 
   it('swapMarker replaces only first marker', () => {
     const body = '<!-- sdlc-state:first-->\n<!-- sdlc-state:second-->';
     const result = parser.swapMarker(body, 'replaced');
-    expect(result).toBe('<!-- sdlc-state:replaced-->\n<!-- sdlc-state:second-->');
+    expect(result).toBe(
+      '<!-- sdlc-state:replaced-->\n<!-- sdlc-state:second-->',
+    );
   });
 
   it('swapMarker replaces entire line containing marker', () => {

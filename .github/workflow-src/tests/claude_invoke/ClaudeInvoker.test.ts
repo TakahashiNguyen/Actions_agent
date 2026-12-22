@@ -1,4 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ClaudeInvoker } from '../../src/scripts/claude_invoke/ClaudeInvoker';
 import { mockMessagesCreate } from '../../tests/mocks/claude-sdk';
 
 vi.mock('../../src/scripts/claude_invoke/AuthHeaderBuilder', () => ({
@@ -20,9 +22,9 @@ vi.mock('../../src/scripts/claude_invoke/ConfigReader', () => ({
   ConfigReader: configMock,
 }));
 
-const { ClaudeInvoker } = await vi.importActual<
-  typeof import('../../src/scripts/claude_invoke/ClaudeInvoker')
->('../../src/scripts/claude_invoke/ClaudeInvoker');
+const { ClaudeInvoker } = await vi.importActual<ClaudeInvoker>(
+  '../../src/scripts/claude_invoke/ClaudeInvoker',
+);
 
 const buildInvoker = (role = 'dev', userInput = 'hello') =>
   new ClaudeInvoker({ role, userInput });
