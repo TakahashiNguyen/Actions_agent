@@ -3,11 +3,21 @@
     "PostToolUse": [
       {
         "matcher": "Write|Edit|MultiEdit",
-        "command": "python3 .claude/hooks/file-size-check.py"
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .claude/hooks/file-size-check.py"
+          }
+        ]
       },
       {
         "matcher": "Write|Edit|MultiEdit",
-        "command": "python3 .claude/hooks/format-lint.py"
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 .claude/hooks/format-lint.py"
+          }
+        ]
       }
     ]
   }

@@ -44,3 +44,7 @@ remediation_rounds: 2
 
 # Output language for role prompts and user-facing messages.
 language: vi
+
+# Branch đích cho lệnh /merge (tạo PR từ nhánh issue/<N> vào branch này).
+# Để trống hoặc bỏ qua = dùng default_branch của repository.
+merge_base_branch:
