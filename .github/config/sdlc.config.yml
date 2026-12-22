@@ -1,0 +1,50 @@
+# SDLC agent workflow configuration.
+# Role, model, cost/time limits, parallelism and language only.
+# CI lives in a separate workflow owned by /devops and is not described here.
+
+# Model used when no role override applies. "auto" is passed through unchanged.
+default_model: auto
+
+# Optional per-role model override map. Empty means every role uses default_model.
+# Add an entry only if the gateway accepts that concrete model name.
+models_override: {}
+
+# Soft turn target per role run. CLI 2.1.353 has no --max-turns flag, so this is
+# only a ceiling if a later CLI version supports it; the real cost cap is max_budget_usd.
+max_turns: 40
+
+# Hard per-run spend cap in USD. Enforced by the CLI where supported; this is the
+# actual cost limit, not max_turns.
+max_budget_usd: 2.00
+
+# Per-run wall-clock limit in minutes.
+timeout_minutes: 30
+
+# Concurrent solution jobs. Lower to 1-2 when the provider is throttled.
+max_parallel: 3
+
+# Danh sách plugin Claude Code cài trước khi invoke claude cho từng role.
+# Giá trị là chuỗi cách bằng khoảng trắng, ví dụ:
+#   plugins:
+#     dev: "mcp@context7 skill@demo"
+#     tester: "skill@demo"
+# Bỏ trống hoặc không có key = không cài plugin cho role đó.
+plugins: {}
+
+# Danh sách skill nạp vào ngực canh trước khi invoke claude cho từng role.
+# Giá trị là chuỗi tên file (không cần .md) cách bằng khoảng trắng, ví dụ:
+#   skills:
+#     dev: "sdlc-conventions state-contract"
+#     tester: "sdlc-conventions"
+# Bỏ trống hoặc không có key = không nạp skill nào cho role đó.
+skills: {}
+
+# Automated fix attempts after a gate failure before stopping and reporting to a human.
+remediation_rounds: 2
+
+# Output language for role prompts and user-facing messages.
+language: vi
+
+# Branch đích cho lệnh /merge (tạo PR từ nhánh issue/<N> vào branch này).
+# Để trống hoặc bỏ qua = dùng default_branch của repository.
+merge_base_branch:

@@ -1,0 +1,69 @@
+name: Workflow-Source CI
+
+# Chạy khi thay đổi nguồn TypeScript (không cần chạy lại toàn bộ dispatcher).
+# 4 bước: type-check (tsc), lint (eslint), format (prettier), build (tsc -> dist).
+on:
+  pull_request:
+    paths:
+      - '.github/workflow-src/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          version: ^12.0.0
+          runtime: node@22
+          cache: true
+          cache-dependency-path: |
+            .github/workflow-src/pnpm-lock.yaml
+
+      - name: Install dependencies (pnpm install, lockfile)
+        working-directory: .github/workflow-src
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check (tsc --noEmit)
+        working-directory: .github/workflow-src
+        run: pnpm run check
+
+      - name: Lint (eslint)
+        working-directory: .github/workflow-src
+        run: pnpm run lint
+
+      - name: Format check (prettier)
+        working-directory: .github/workflow-src
+        run: pnpm run format:check
+
+      - uses: reviewdog/action-actionlint@v1
+
+      - name: Test + Coverage (vitest, threshold ≥80%)
+        working-directory: .github/workflow-src
+        run: pnpm run coverage
+
+      - name: Build (tsc -> dist)
+        working-directory: .github/workflow-src
+        run: pnpm run build
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: .github/workflow-src/coverage
+          retention-days: 14
+
+      - name: Self-checks
+        run: |
+          set -euo pipefail
+          cd .github/workflow-src/dist
+          for m in state commands claude_setup claude_invoke retry; do
+            node scripts/$m/self_check.js
+          done

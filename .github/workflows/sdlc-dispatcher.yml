@@ -9,13 +9,16 @@ on:
     types: [opened, reopened]
 
 # ---- Bảo mật: phân quyền ----
-# /devops dùng token riêng (GitHub App / PAT phạm vi tối thiểu) để push
-# .github/workflows/ci.yml. Các role khác BỊ KHÓA sửa:
-#   .github/workflows/sdlc-dispatcher.yml, config/sdlc.config.yml, config/**, skills/**, scripts/**
-# (không được tự commit vào các path này; mọi thay đổi phải qua PR gắn label
-# sdlc:workflow-change + review phê duyệt của người có quyền write).
-# Không có lệnh in secret / env / base URL / token vào log, comment hoặc PR body.
-# Không có logic auto-merge trong bất kỳ job/script nào.
+# Logic nghiệp vụ (parse/validate command, state, invoke Claude) nằm trong
+# .github/workflow-src (TypeScript). Job `build` compile TS (tsc) rồi đóng gói
+# dist + node_modules runtime thành artifact `sdlc-dist`; các job sau download
+# artifact đó và chạy `node .github/workflow-src/dist/cli.js <command>`.
+# Không còn shell script bash; invoke role qua Anthropic SDK in-process,
+# cài plugin qua child_process spawn `claude plugin install` (theo role,
+# đọc từ .github/workflows/config/sdlc.config.yml). Không in secret/token/
+# base URL ra log. Không auto-merge.
+# /devops token riêng để push workflow; các role khác BỊ KHÓA sửa
+# .github/workflows/**, .github/workflow-src/**, config/**, skills/**.
 
 permissions:
   contents: read
@@ -24,11 +27,67 @@ permissions:
 
 env:
   SDLC_ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-  SCRIPTS_DIR: .github/workflows/scripts
+  # Artifact upload nội dung dist/ (toplevel) + node_modules/; sau khi download
+  # vào .github/workflow-src thì entry point nằm tại .github/workflow-src/cli.js
+  # và runtime deps tại .github/workflow-src/node_modules.
+  CLI: .github/workflow-src/cli.js
+  # PR number dùng cho protected-paths (nếu chạy trên PR).
+  PR_NUMBER: ${{ github.event.pull_request.number || '' }}
 
 jobs:
-  # ---- 1. Parse: issue number + command (case-insensitive, / at line start) ----
+  # ---- 0. Build: compile TypeScript + đóng gói artifact ----
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          version: ^12.0.0
+          runtime: node@22
+          cache: true
+          cache-dependency-path: |
+            .github/workflow-src/pnpm-lock.yaml
+
+      - name: Install dependencies (pnpm install, lockfile)
+        working-directory: .github/workflow-src
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check (tsc --noEmit)
+        working-directory: .github/workflow-src
+        run: pnpm run check
+
+      - name: Lint (eslint)
+        working-directory: .github/workflow-src
+        run: pnpm run lint
+
+      - name: Format check (prettier)
+        working-directory: .github/workflow-src
+        run: pnpm run format:check
+
+      - name: Compile (tsc -> dist)
+        working-directory: .github/workflow-src
+        run: pnpm run build
+
+      - name: Prune dev deps (giữ runtime node_modules)
+        working-directory: .github/workflow-src
+        run: pnpm prune --prod
+
+      - name: Stage runtime artifact (dist + node_modules nested)
+        run: node "${CLI}" stage-artifact
+
+      - name: Upload compiled CLI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdlc-dist
+          path: .github/workflow-src/.runtime
+
+  # ---- 1. Parse: issue number + command + quyền write (chống bot) ----
   parse:
+    needs: [build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,13 +97,17 @@ jobs:
       issue_number: ${{ steps.parse.outputs.issue_number }}
       command: ${{ steps.parse.outputs.command }}
       is_bot: ${{ steps.parse.outputs.is_bot }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdlc-dist
+          path: .github/workflow-src
 
       - name: Parse issue number, check permission and validate command
         id: parse
         env:
-          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           COMMENT_BODY: ${{ github.event.comment.body || '' }}
           COMMENT_USER: ${{ github.event.comment.user.login || github.event.sender.login || '' }}
@@ -53,56 +116,24 @@ jobs:
           ACTOR: ${{ github.actor }}
           EVENT_ISSUE_NUMBER: ${{ github.event.issue.number || '' }}
           EVENT_PR_NUMBER: ${{ github.event.pull_request.number || '' }}
-        run: |
-          set -euo pipefail
-
-          # Chống bot tự kích hoạt vòng lặp
-          if [[ "$COMMENT_USER_TYPE" == "Bot" || "$ISSUE_USER_TYPE" == "Bot" || "$ACTOR" == "github-actions[bot]" ]]; then
-            echo "is_bot=true" >> "$GITHUB_OUTPUT"
-            echo "issue_number=" >> "$GITHUB_OUTPUT"
-            echo "command=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "is_bot=false" >> "$GITHUB_OUTPUT"
-
-          N="$EVENT_ISSUE_NUMBER"
-          if [[ -z "$N" ]]; then N="$EVENT_PR_NUMBER"; fi
-          echo "issue_number=$N" >> "$GITHUB_OUTPUT"
-
-          CMD=""
-          if [[ "$EVENT_NAME" == "issue_comment" && -n "$COMMENT_BODY" ]]; then
-            source "${SCRIPTS_DIR}/commands.sh"
-            if RAW_CMD=$(parse_command "$COMMENT_BODY"); then
-              if [[ -n "$RAW_CMD" ]]; then
-                # Kiểm tra quyền write của tác giả comment (OWNER/MEMBER/COLLABORATOR)
-                if [[ -z "$COMMENT_USER" ]] || ! is_write_user "$COMMENT_USER" 2>/dev/null; then
-                  echo "::warning::User ${COMMENT_USER} không có quyền write, lệnh bị bỏ qua."
-                elif MSG=$(validate_command "$RAW_CMD" 2>/dev/null); then
-                  CMD=$(printf '%s' "$RAW_CMD" | tr '[:upper:]' '[:lower:]')
-                else
-                  # Có dòng bắt đầu bằng "/" nhưng không hợp lệ -> chỉ báo lỗi cho user có quyền write
-                  printf 'CẢNH BÁO: %s\n\nLệnh của bạn không được nhận. Gọi `/help` để xem bảng lệnh đầy đủ.\n' "${MSG:-Lệnh không hợp lệ.}" > /tmp/sdlc-err-body.txt
-                  if [[ "$N" =~ ^[0-9]+$ ]]; then
-                    gh api "repos/${GITHUB_REPOSITORY}/issues/${N}/comments" \
-                      -F body=@/tmp/sdlc-err-body.txt >/dev/null
-                  fi
-                fi
-              fi
-            fi
-          fi
-
-          # Đảm bảo output single-line an toàn
-          CMD=$(printf '%s' "$CMD" | tr -d '\r\n')
-          echo "command=$CMD" >> "$GITHUB_OUTPUT"
+        run: node "${CLI}" parse
 
   # ---- 2. Fork check: fork PRs are read-only (no writes, no state) ----
   check-fork:
+    needs: [parse]
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       is_fork: ${{ steps.fork.outputs.is_fork }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdlc-dist
+          path: .github/workflow-src
+
       - name: Check fork status
         id: fork
         env:
@@ -110,13 +141,12 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
           BASE_REPO: ${{ github.repository }}
         run: |
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$HEAD_REPO" && "$HEAD_REPO" != "$BASE_REPO" ]]; then
-            echo "is_fork=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_fork=false" >> "$GITHUB_OUTPUT"
-          fi
+          node "${CLI}" fork-check \
+            --event-name "$EVENT_NAME" \
+            --head-repo "$HEAD_REPO" \
+            --base-repo "$BASE_REPO"
 
-  # ---- 3. Protected paths check (PR touching .github/workflows/** etc. needs sdlc:workflow-change label) ----
+  # ---- 3. Protected paths check (PR chạm .github/** + workflow-src/** cần label) ----
   protected-paths:
     needs: [parse, check-fork]
     if: ${{ needs.parse.outputs.is_bot == 'false' && needs.check-fork.outputs.is_fork == 'false' && github.event_name == 'pull_request' }}
@@ -125,43 +155,24 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v8
         with:
-          fetch-depth: 0
+          name: sdlc-dist
+          path: .github/workflow-src
 
       - name: Check protected paths
         id: pp
         env:
-          GH_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
           PR_NUMBER: ${{ github.event.pull_request.number || '' }}
         run: |
-          set -euo pipefail
-          git fetch origin -- "$BASE_REF" 2>/dev/null || true
-          FILES=$(git diff --name-only "origin/${BASE_REF}...HEAD" 2>/dev/null || git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
-          TOUCH=false
-          while IFS= read -r f; do
-            [[ -z "$f" ]] && continue
-            case "$f" in
-              .github/workflows/*|sdlc.config.yml)
-                TOUCH=true
-                break
-                ;;
-            esac
-          done <<< "$FILES"
-          echo "touch=$TOUCH" >> "$GITHUB_OUTPUT"
+          node "${CLI}" protected-paths \
+            --pr-number "$PR_NUMBER"
 
-          if [[ "$TOUCH" == "true" && "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
-            LABELS=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" --jq '.[].name' 2>/dev/null || true)
-            if ! grep -qx 'sdlc:workflow-change' <<< "$LABELS"; then
-              gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels" \
-                -f 'labels[]=sdlc:workflow-change' >/dev/null 2>&1 || true
-              echo "::notice::Đã gắn label 'sdlc:workflow-change' vì PR chạm protected paths. Cần review con người trước khi merge."
-            fi
-          fi
-
-  # ---- 4. Intake: chạy 1 lần khi mở/mở lại issue (không nhân 3 PR) ----
+  # ---- 4. Intake: chạy 1 lần khi mở/mở lại issue ----
   intake:
     needs: [parse, check-fork]
     if: ${{ needs.parse.outputs.is_bot == 'false' && needs.check-fork.outputs.is_fork == 'false' && github.event_name == 'issues' }}
@@ -170,29 +181,23 @@ jobs:
       contents: read
       issues: write
     env:
+      GITHUB_TOKEN: ${{ github.token }}
       ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
-      SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
-        uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v8
         with:
-          node-version: '22'
+          name: sdlc-dist
+          path: .github/workflow-src
 
       - name: Run intake role
         env:
           SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
           ISSUE_TITLE: ${{ github.event.issue.title || '' }}
           ISSUE_BODY: ${{ github.event.issue.body || '' }}
-        run: |
-          set -euo pipefail
-          INPUT="Issue #${SDLC_ISSUE_NUMBER}: ${ISSUE_TITLE} | Body: ${ISSUE_BODY}"
-          bash "${SCRIPTS_DIR}/claude-invoke.sh" intake "$INPUT"
+        run: node "${CLI}" intake
 
-  # ---- 5. Matrix: 3 solution jobs (chỉ chạy khi gọi /auto, fail-fast false, max-parallel 3) ----
+  # ---- 5. Matrix: 3 solution jobs (chỉ khi /auto, fail-fast false, max-parallel 3) ----
   solutions:
     needs: [parse, check-fork, protected-paths]
     if: >-
@@ -215,29 +220,21 @@ jobs:
       max-parallel: 3
       matrix:
         solution: [sol-1, sol-2, sol-3]
-      # Giá trị max-parallel: 3 khớp mặc định trong config/sdlc.config.yml.
-      # Nếu provider bị rate limit 429, hạ trực tiếp số này xuống 1 hoặc 2.
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
+      ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
+      SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
-        uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v8
         with:
-          node-version: '22'
+          name: sdlc-dist
+          path: .github/workflow-src
 
-      - name: Read max_parallel from config
-        id: cfg
-        run: |
-          MP=$(grep -E '^max_parallel:' .github/workflows/config/sdlc.config.yml 2>/dev/null | sed -E 's/^max_parallel:[[:space:]]*//' | tr -d '\r ' || true)
-          [[ "$MP" =~ ^[0-9]+$ ]] || MP=3
-          echo "max_parallel=$MP" >> "$GITHUB_OUTPUT"
-
-      - name: Load state (read-only; role jobs must not write state)
+      - name: Load state (read-only; role jobs phải không ghi state)
         env:
           SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bash "${SCRIPTS_DIR}/state.sh" >/dev/null 2>&1 || true
+        run: node "${CLI}" state-load >/dev/null 2>&1 || true
 
       - name: Run role sequence for ${{ matrix.solution }}
         env:
@@ -245,91 +242,35 @@ jobs:
           COMMAND: ${{ needs.parse.outputs.command }}
           COMMENT_BODY: ${{ github.event.comment.body || '' }}
           ISSUE_TITLE: ${{ github.event.issue.title || '' }}
+          ISSUE_BODY: ${{ github.event.issue.body || '' }}
           SOLUTION: ${{ matrix.solution }}
-          ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
-          ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
-          SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          INPUT="Issue #${SDLC_ISSUE_NUMBER}: ${ISSUE_TITLE} | Comment: ${COMMENT_BODY} | Command: ${COMMAND} | Solution: ${SOLUTION}"
+          node "${CLI}" run-roles
 
-          for role in intake po architect security devops dev tester qa; do
-            echo "=== Running role: ${role} for ${SOLUTION} ==="
-            if ! bash "${SCRIPTS_DIR}/claude-invoke.sh" "$role" "$INPUT"; then
-              echo "::error::Role ${role} failed for ${SOLUTION}"
-              exit 1
-            fi
-          done
-
-  # ---- 6. Aggregate: builds/validates state and saves (only orchestrator/aggregate writes state) ----
+  # ---- 6. Aggregate: build + save state (chỉ aggregate viết state) ----
   aggregate:
-    needs: [parse, check-fork, solutions]
+    needs: [parse, check-fork, solutions, build]
     if: ${{ !cancelled() && (needs.solutions.result == 'success' || needs.solutions.result == 'failure') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
     env:
-      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
       SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
       SOLUTIONS_RESULT: ${{ needs.solutions.result }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdlc-dist
+          path: .github/workflow-src
 
-      - name: Build aggregated state
-        id: build
-        run: |
-          set -euo pipefail
-          if [[ ! "$SDLC_ISSUE_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "::error::Invalid issue number: ${SDLC_ISSUE_NUMBER}"
-            exit 1
-          fi
-          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          if [[ "$SOLUTIONS_RESULT" == "success" ]]; then
-            PHASE="awaiting-selection"
-            SOL_STATUS="open"
-          else
-            PHASE="intake"
-            SOL_STATUS="failed"
-          fi
+      - name: Build + save aggregated state
+        run: node "${CLI}" aggregate-save
 
-          jq -n \
-            --argjson issue "$SDLC_ISSUE_NUMBER" \
-            --arg phase "$PHASE" \
-            --arg sol_status "$SOL_STATUS" \
-            --arg now "$NOW" \
-            '{
-              version: 1,
-              issue: $issue,
-              phase: $phase,
-              auto_step: 1,
-              solutions: [
-                {id: 1, branch: ("sdlc/issue-" + ($issue | tostring) + "/sol-1"), status: $sol_status, gate: "pending", rounds: 0},
-                {id: 2, branch: ("sdlc/issue-" + ($issue | tostring) + "/sol-2"), status: $sol_status, gate: "pending", rounds: 0},
-                {id: 3, branch: ("sdlc/issue-" + ($issue | tostring) + "/sol-3"), status: $sol_status, gate: "pending", rounds: 0}
-              ],
-              selected: null,
-              combined_pr: null,
-              remediation: {},
-              updated_at: $now,
-              updated_by: "aggregate-job"
-            }' > /tmp/sdlc-state.json
-
-          jq . /tmp/sdlc-state.json >/dev/null
-          echo "state_valid=true" >> "$GITHUB_OUTPUT"
-
-      - name: Save state via state.sh
-        run: |
-          set -euo pipefail
-          set -a
-          source "${SCRIPTS_DIR}/state.sh"
-          set +a
-          state_save /tmp/sdlc-state.json
-
-  # ---- 7. Dispatch: handles /po../qa, /auto, /choose, /combine, /new, /help ----
+  # ---- 7. Dispatch: /po../qa, /auto, /choose, /combine, /new, /help ----
   dispatch:
-    needs: [parse, check-fork, aggregate]
+    needs: [parse, check-fork, aggregate, build]
     if: >-
       ${{
         !cancelled() &&
@@ -346,253 +287,29 @@ jobs:
       issues: write
       pull-requests: write
     env:
+      GITHUB_TOKEN: ${{ github.token }}
       ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
       SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
-      GH_TOKEN: ${{ github.token }}
       CMD: ${{ needs.parse.outputs.command }}
       ISSUE: ${{ needs.parse.outputs.issue_number }}
       SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       COMMENT_BODY: ${{ github.event.comment.body || '' }}
+      ISSUE_TITLE: ${{ github.event.issue.title || '' }}
+      ISSUE_BODY: ${{ github.event.issue.body || '' }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@v8
         with:
-          fetch-depth: 0
-
-      - name: Setup Node.js (npm) để cài Claude CLI nếu cần
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+          name: sdlc-dist
+          path: .github/workflow-src
 
       - name: Handle command
         id: handle
         run: |
-          set -euo pipefail
-          source "${SCRIPTS_DIR}/commands.sh"
-          case "$CMD" in
-            /po)
-              # Tạo state JSON qua jq (đúng cú pháp, validate trước khi lưu)
-              ISSUE_NUM="${{ env.ISSUE }}"; ISSUE_NUM="${ISSUE_NUM:-0}"
-              UPDATED_AT="${{ github.event.comment.created_at }}"; UPDATED_AT="${UPDATED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
-              jq -n --argjson issue "$ISSUE_NUM" --arg phase intake --argjson auto_step 1 \
-                    --arg updated_at "$UPDATED_AT" --arg updated_by dispatch \
-                    '{
-                      version: 1,
-                      issue: $issue,
-                      phase: $phase,
-                      auto_step: $auto_step,
-                      solutions: [],
-                      selected: null,
-                      combined_pr: null,
-                      remediation: {},
-                      updated_at: $updated_at,
-                      updated_by: $updated_by
-                    }' > /tmp/state.json
-
-              # Gọi Claude role PO để phân tích yêu cầu sản phẩm
-              INPUT="Issue #${ISSUE}: ${{ github.event.comment.body || '' }}"
-              if ! OUTPUT=$(bash "${SCRIPTS_DIR}/claude-invoke.sh" "po" "$INPUT" 2>&1); then
-                echo "::error::Role PO thất bại: ${OUTPUT}"
-                exit 1
-              fi
-
-              # Gộp phản hồi grilling + marker state vào 1 comment duy nhất.
-              # Nếu đã có comment state (từ job trước), PATCH comment đó;
-              # không thì tạo comment mới. Tránh tạo 2 comment riêng biệt.
-              source "${SCRIPTS_DIR}/state.sh"
-              CID=$(state_comment_id | tr -d '\r\n')
-              STATE_JSON=$(jq -c . /tmp/state.json)
-              COMMENT_BODY=$(printf '%s\n\n<!-- sdlc-state:%s-->\n' "$OUTPUT" "$STATE_JSON")
-              if [[ -n "$CID" ]]; then
-                gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${CID}" -f body="$COMMENT_BODY" >/dev/null
-              else
-                gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUM}/comments" -f body="$COMMENT_BODY" >/dev/null
-              fi
-              ;;
-            /architect)
-              echo "Bắt đầu pha Architect: thiết kế kiến trúc cho issue ${ISSUE}."
-              ;;
-            /security)
-              echo "Bắt đầu pha Security: rà soát bảo mật cho issue ${ISSUE}."
-              ;;
-            /devops)
-              echo "Bắt đầu pha DevOps: xác định stack và tạo/cập nhật CI cho issue ${ISSUE}."
-              ;;
-            /dev)
-              echo "Bắt đầu pha Dev: triển khai solution trên branch đã chỉ định cho issue ${ISSUE}."
-              ;;
-            /tester)
-              echo "Bắt đầu pha Tester: kiểm thử solution cho issue ${ISSUE}."
-              ;;
-            /qa)
-              echo "Bắt đầu pha QA: review PR/solution cho issue ${ISSUE}."
-              ;;
-            /auto)
-              echo "Auto mode: đã chạy matrix solutions, dùng cho chọn solution. KHÔNG auto-merge."
-              ;;
-            /choose)
-              ARG=$(command_arg "$COMMENT_BODY" "$CMD")
-              echo "Yêu cầu /choose: giữ PR số ${ARG}, đóng các PR phương án không chọn, tiếp tục test/review trên PR được chọn. KHÔNG auto-merge."
-              ;;
-            /combine)
-              ARG=$(command_arg "$COMMENT_BODY" "$CMD")
-              N1=$(printf '%s' "$ARG" | cut -d'+' -f1 | tr -d ' ')
-              N2=$(printf '%s' "$ARG" | cut -d'+' -f2 | tr -d ' ')
-              if [[ ! "$N1" =~ ^[0-9]+$ || ! "$N2" =~ ^[0-9]+$ || "$N1" == "$N2" ]]; then
-                echo "::error::/combine cần định dạng <n>+<m> với n, m là số PR và n khác m, nhận: '${ARG}'"
-                exit 1
-              fi
-
-              MAX_ROUNDS=$(grep -E '^remediation_rounds:' .github/workflows/config/sdlc.config.yml 2>/dev/null | sed -E 's/^remediation_rounds:[[:space:]]*//' | tr -d '\r ' || true)
-              [[ "$MAX_ROUNDS" =~ ^[0-9]+$ ]] || MAX_ROUNDS=2
-              TIMEOUT_MIN=$(grep -E '^timeout_minutes:' .github/workflows/config/sdlc.config.yml 2>/dev/null | sed -E 's/^timeout_minutes:[[:space:]]*//' | tr -d '\r ' || true)
-              [[ "$TIMEOUT_MIN" =~ ^[0-9]+$ ]] || TIMEOUT_MIN=30
-              DEADLINE=$(( $(date +%s) + TIMEOUT_MIN * 60 ))
-
-              get_pr_field() {
-                local num="$1" field="$2"
-                gh api "repos/${GITHUB_REPOSITORY}/pulls/${num}" --jq ".${field} // empty" 2>/dev/null || true
-              }
-
-              P1_REPO=$(get_pr_field "$N1" 'head.repo.full_name')
-              P2_REPO=$(get_pr_field "$N2" 'head.repo.full_name')
-              if [[ "$P1_REPO" != "$GITHUB_REPOSITORY" || "$P2_REPO" != "$GITHUB_REPOSITORY" ]]; then
-                echo "::error::Không /combine PR từ fork hoặc PR không tồn tại (#${N1}, #${N2})."
-                exit 1
-              fi
-
-              P1_REF=$(get_pr_field "$N1" 'head.ref')
-              P2_REF=$(get_pr_field "$N2" 'head.ref')
-              if [[ -z "$P1_REF" || -z "$P2_REF" || "$P1_REF" == -* || "$P2_REF" == -* ]]; then
-                echo "::error::Không lấy được branch hợp lệ cho PR #${N1} hoặc #${N2}."
-                exit 1
-              fi
-
-              git config user.name "github-actions[bot]"
-              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-              COMBINED_BRANCH="sdlc/issue-${ISSUE}/combined"
-              git fetch origin -- "$DEFAULT_BRANCH" "$P1_REF" "$P2_REF"
-              git checkout -B "$COMBINED_BRANCH" "origin/${DEFAULT_BRANCH}"
-
-              P1_MERGED=0
-              P2_MERGED=0
-              round=0
-              resolved=0
-
-              while true; do
-                # Bước 1: merge PR1 nếu chưa merge
-                if [[ $P1_MERGED -eq 0 && ! -f .git/MERGE_HEAD ]]; then
-                  if git merge --no-ff --no-edit -- "origin/${P1_REF}"; then
-                    P1_MERGED=1
-                  fi
-                fi
-                # Bước 2: merge PR2 nếu PR1 đã xong và PR2 chưa merge
-                if [[ $P1_MERGED -eq 1 && $P2_MERGED -eq 0 && ! -f .git/MERGE_HEAD ]]; then
-                  if git merge --no-ff --no-edit -- "origin/${P2_REF}"; then
-                    P2_MERGED=1
-                  fi
-                fi
-                if [[ $P1_MERGED -eq 1 && $P2_MERGED -eq 1 ]]; then
-                  resolved=1
-                  break
-                fi
-
-                # Có conflict -> kiểm tra giới hạn vòng và deadline
-                if (( round >= MAX_ROUNDS )); then
-                  break
-                fi
-                if (( $(date +%s) >= DEADLINE )); then
-                  echo "::warning::Đã hết timeout ${TIMEOUT_MIN} phút trước khi resolve conflict /combine."
-                  break
-                fi
-                (( round++ ))
-
-                # Lấy danh sách conflict TRƯỚC khi sửa (không git merge --abort)
-                CONFLICT_FILES=$(git diff --name-only --diff-filter=U || true)
-                echo "::warning::Vòng ${round}/${MAX_ROUNDS}: conflict trên file: ${CONFLICT_FILES:-<(không xác định)>}"
-
-                # Gắn label sdlc:workflow-change nếu conflict chạm protected paths
-                TOUCH_PROTECTED=false
-                while IFS= read -r f; do
-                  [[ -z "$f" ]] && continue
-                  case "$f" in
-                    .github/workflows/*|sdlc.config.yml)
-                      TOUCH_PROTECTED=true
-                      break
-                      ;;
-                  esac
-                done <<< "$CONFLICT_FILES"
-                if [[ "$TOUCH_PROTECTED" == "true" && "$ISSUE" =~ ^[0-9]+$ ]]; then
-                  gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}/labels" \
-                    -f 'labels[]=sdlc:workflow-change' >/dev/null 2>&1 || true
-                  echo "::notice::Conflict chạm protected paths, đã gắn sdlc:workflow-change."
-                fi
-
-                # Cập nhật remediation_rounds trong state
-                export SDLC_ISSUE_NUMBER="${ISSUE}"
-                STATE_FILE="/tmp/sdlc-combine-state.json"
-                if bash "${SCRIPTS_DIR}/state.sh" > "$STATE_FILE" 2>/dev/null && [[ -s "$STATE_FILE" ]] && jq . "$STATE_FILE" >/dev/null 2>&1; then
-                  ROUNDS_KEY="combined_${N1}_${N2}"
-                  CURRENT=$(jq -r --arg key "$ROUNDS_KEY" '.remediation[$key] // 0' "$STATE_FILE" 2>/dev/null || echo "0")
-                  [[ "$CURRENT" =~ ^[0-9]+$ ]] || CURRENT=0
-                  NEW_ROUNDS=$(( CURRENT + 1 ))
-                  jq \
-                    --arg key "$ROUNDS_KEY" \
-                    --argjson rounds "$NEW_ROUNDS" \
-                    --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-                    '.remediation[$key] = $rounds | .updated_by = "combine-job" | .updated_at = $now' \
-                    "$STATE_FILE" > /tmp/sdlc-combine-state2.json
-                  mv /tmp/sdlc-combine-state2.json "$STATE_FILE"
-                  bash "${SCRIPTS_DIR}/state.sh" "$STATE_FILE" >/dev/null 2>&1 || true
-                fi
-
-                # Gọi Developer resolve conflict (giữ nguyên conflict markers trong working tree)
-                bash "${SCRIPTS_DIR}/claude-invoke.sh" dev "Resolve merge conflict for /combine PR #${N1} + #${N2} on branch ${COMBINED_BRANCH}. Conflict files: ${CONFLICT_FILES:-none}. Do NOT push, do NOT auto-merge. If conflict is structural (workflow/config/skills), consult Architect first. Report resolved or list remaining conflict files." || true
-
-                # Nếu đã hết unmerged entries -> stage & hoàn tất merge commit
-                if [[ -z "$(git ls-files -u)" ]]; then
-                  if [[ -f .git/MERGE_HEAD ]]; then
-                    git commit --no-edit || true
-                  fi
-                  if [[ $P1_MERGED -eq 0 ]]; then
-                    P1_MERGED=1
-                  elif [[ $P2_MERGED -eq 0 ]]; then
-                    P2_MERGED=1
-                  fi
-                fi
-              done
-
-              if [[ $resolved -eq 1 ]]; then
-                echo "::notice::/combine PR #${N1} + #${N2} đã resolve trên branch ${COMBINED_BRANCH}. KHÔNG auto-merge, cho người dùng tạo PR/review."
-              else
-                FINAL_CONFLICT=$(git diff --name-only --diff-filter=U || true)
-                echo "::error::/combine PR #${N1} + #${N2} không tự resolve sau ${MAX_ROUNDS} vòng (hoặc hết timeout)."
-                echo "::error::File còn conflict: ${FINAL_CONFLICT:-<(không có)>}"
-                echo "::error::Hướng dẫn: người dùng resolve thủ công conflict trên branch ${COMBINED_BRANCH}, rồi tạo PR và review. KHÔNG auto-merge, KHÔNG push branch gốc."
-                exit 1
-              fi
-              ;;
-            /new)
-              ARG=$(command_arg "$COMMENT_BODY" "$CMD")
-              if [[ -z "$ARG" ]]; then
-                echo "Yêu cầu /new (ý tưởng trong): role tự đề xuất phương án thứ 4, mở PR thứ 4 cho issue ${ISSUE}."
-              else
-                echo "Yêu cầu /new [${ARG}]: tạo solution thứ 4 theo ý tưởng người dùng, mở PR thứ 4 cho issue ${ISSUE}."
-              fi
-              ;;
-            /help)
-              ISSUE="${SDLC_ISSUE_NUMBER:-${{ github.event.issue.number }}}"
-              gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}/comments" \
-                -f body="$(source .github/workflows/scripts/commands.sh && command_help)" >/dev/null 2>&1 || true
-              echo "Đã đăng bảng lệnh /help lên issue #${ISSUE}."
-              ;;
-            *)
-              echo "Lệnh không hợp lệ: ${CMD}. Gọi /help để xem bảng lệnh đầy đủ."
-              ;;
-          esac
+          node "${CLI}" handle-command \
+            --issue "$ISSUE"
 
   # ---- 8. Notify (no auto-merge) ----
   notify:
@@ -603,5 +320,4 @@ jobs:
       contents: read
     steps:
       - name: Final note
-        run: |
-          echo "All merges require human action — no auto-merge."
+        run: node "${CLI}" notify
