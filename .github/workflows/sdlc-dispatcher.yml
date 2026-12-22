@@ -86,6 +86,9 @@ jobs:
         with:
           name: sdlc-dist
           path: .github/workflow-src/.runtime
+          # .runtime là thư mục ẩn (leading dot); upload-artifact mặc định bỏ qua
+          # file/thư mục ẩn -> không upload gì, downstream "Artifact not found".
+          include-hidden-files: true
 
   # ---- 1. Parse: issue number + command + quyền write (chống bot) ----
   parse:
