@@ -2,3 +2,4 @@
 **/dist
 **/.runtime
 **/coverage
+**/__pycache__

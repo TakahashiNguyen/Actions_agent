@@ -41,6 +41,20 @@ def run(cmd, cwd):
     return result.returncode
 
 
+def resolve_workdir(abs_path):
+    """Trả về thư mục chứa node_modules (thường là .github/workflow-src/)
+    từ file đang edit; npx cần cwd đó để tìm prettier/eslint."""
+    d = os.path.dirname(abs_path)
+    while True:
+        if os.path.isdir(os.path.join(d, "node_modules")):
+            return d
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    return os.path.dirname(abs_path)
+
+
 def main():
     raw = sys.stdin.read()
     try:
@@ -54,12 +68,13 @@ def main():
 
     # Truyền đường dẫn tuyệt đối để prettier/eslint tìm đúng file bất kể cwd.
     abs_path = os.path.abspath(file_path)
+    cwd = resolve_workdir(abs_path)
     code = 0
     # Format trước (prettier), sau đó sửa lỗi lint (eslint --fix).
     # eslint --fix cũng tự prettier qua eslint-plugin-prettier, nhưng chạy
     # prettier trước giữ nguyên quy ước format của repo (.prettierrc).
-    code = run(["npx", "prettier", "--write", abs_path], os.getcwd()) or code
-    code = run(["npx", "eslint", "--fix", abs_path], os.getcwd()) or code
+    code = run(["npx", "prettier", "--write", abs_path], cwd) or code
+    code = run(["npx", "eslint", "--fix", abs_path], cwd) or code
     return code
 
 
