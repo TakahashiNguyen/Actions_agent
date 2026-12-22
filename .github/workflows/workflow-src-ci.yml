@@ -33,6 +33,9 @@ jobs:
       - name: Format check (prettier)
         run: npm run format:check --prefix .github/workflow-src
 
+      - name: Test (vitest run)
+        run: npm run test --prefix .github/workflow-src
+
       - name: Build (tsc -> dist)
         run: npm run build --prefix .github/workflow-src
 
