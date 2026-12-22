@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { JobCommands, isProtected } from '../../src/cli/JobCommands';
+
 const fsMocks = vi.hoisted(() => ({
   appendFileSync: vi.fn(),
   promises: {
@@ -47,7 +49,13 @@ vi.mock('@octokit/rest', () => {
   } = mocks;
   class Octokit {
     rest = {
-      issues: { createComment, listComments, listLabelsOnIssue, addLabels, get: issuesGet },
+      issues: {
+        createComment,
+        listComments,
+        listLabelsOnIssue,
+        addLabels,
+        get: issuesGet,
+      },
       pulls: { get: pullsGet, listFiles: pullsListFiles },
     };
   }
@@ -79,8 +87,9 @@ vi.mock('../../src/scripts/claude_invoke', () => {
   return { ClaudeInvoker };
 });
 
-vi.mock('../../src/scripts/state', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/scripts/state')>();
+vi.mock('../../src/scripts/state', async importOriginal => {
+  const actual =
+    await importOriginal<typeof import('../../src/scripts/state')>();
   const { stateLoad, stateSave, postWithState } = mocks;
   class StateManager {
     stateLoad = stateLoad;
@@ -105,8 +114,6 @@ vi.mock('simple-git', () => {
   };
 });
 
-import { JobCommands, isProtected } from '../../src/cli/JobCommands';
-
 const origEnv = { ...process.env };
 
 beforeEach(() => {
@@ -130,7 +137,10 @@ beforeEach(() => {
   mocks.setupIsSuccess.mockReturnValue(true);
   mocks.setupGetErrors.mockReturnValue([]);
   mocks.setupGetWarnings.mockReturnValue([]);
-  mocks.invokerInvoke.mockResolvedValue({ success: true, output: 'claude output' });
+  mocks.invokerInvoke.mockResolvedValue({
+    success: true,
+    output: 'claude output',
+  });
   fsMocks.promises.rm.mockResolvedValue(undefined);
   fsMocks.promises.mkdir.mockResolvedValue(undefined);
   fsMocks.promises.cp.mockResolvedValue(undefined);
@@ -167,13 +177,19 @@ describe('JobCommands.stageArtifact', () => {
     const job = newJob();
     await job.stageArtifact();
 
-    expect(fsMocks.promises.rm).toHaveBeenCalledWith('.github/workflow-src/.runtime', {
-      recursive: true,
-      force: true,
-    });
-    expect(fsMocks.promises.mkdir).toHaveBeenCalledWith('.github/workflow-src/.runtime', {
-      recursive: true,
-    });
+    expect(fsMocks.promises.rm).toHaveBeenCalledWith(
+      '.github/workflow-src/.runtime',
+      {
+        recursive: true,
+        force: true,
+      },
+    );
+    expect(fsMocks.promises.mkdir).toHaveBeenCalledWith(
+      '.github/workflow-src/.runtime',
+      {
+        recursive: true,
+      },
+    );
     expect(fsMocks.promises.cp).toHaveBeenCalledWith(
       '.github/workflow-src/dist',
       '.github/workflow-src/.runtime',
@@ -244,7 +260,9 @@ describe('JobCommands.protectedPaths', () => {
     );
   });
   it('does not add label when no protected file touched', async () => {
-    mocks.pullsListFiles.mockResolvedValue({ data: [{ filename: 'src/foo.ts' }] });
+    mocks.pullsListFiles.mockResolvedValue({
+      data: [{ filename: 'src/foo.ts' }],
+    });
     mocks.listLabelsOnIssue.mockResolvedValue({ data: [{ name: 'bug' }] });
     const job = newJob();
     await job.protectedPaths();
@@ -279,7 +297,9 @@ describe('JobCommands.protectedPaths', () => {
   it('paginates listFiles until protected found or fewer than 100', async () => {
     const page1 = { data: Array(100).fill({ filename: 'src/a.ts' }) };
     const page2 = { data: [{ filename: '.github/x.yml' }] };
-    mocks.pullsListFiles.mockResolvedValueOnce(page1).mockResolvedValueOnce(page2);
+    mocks.pullsListFiles
+      .mockResolvedValueOnce(page1)
+      .mockResolvedValueOnce(page2);
     mocks.listLabelsOnIssue.mockResolvedValue({ data: [] });
     mocks.addLabels.mockResolvedValue({ data: {} });
     const job = newJob();
@@ -304,8 +324,13 @@ describe('JobCommands.intake', () => {
     );
   });
   it('calls invokeRole intake and prints output', async () => {
-    mocks.invokerInvoke.mockResolvedValue({ success: true, output: 'intake result' });
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mocks.invokerInvoke.mockResolvedValue({
+      success: true,
+      output: 'intake result',
+    });
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
     const job = newJob();
     await job.intake();
     expect(mocks.invokerInvoke).toHaveBeenCalledTimes(1);
@@ -357,7 +382,9 @@ describe('JobCommands.aggregateSave', () => {
       expect.stringContaining('"phase":"awaiting-selection"'),
       1,
     );
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('awaiting-selection'));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('awaiting-selection'),
+    );
   });
   it('saves INTAKE state for failure', async () => {
     process.env.SOLUTIONS_RESULT = 'failure';
@@ -418,9 +445,7 @@ describe('JobCommands.combine', () => {
       data: { head: { repo: { full_name: 'owner/repo' }, ref: '' } },
     });
     const job = newJob();
-    await expect(job.combine()).rejects.toThrow(
-      /Không lấy được branch hợp lệ/,
-    );
+    await expect(job.combine()).rejects.toThrow(/Không lấy được branch hợp lệ/);
   });
   it('resolves and merges both PRs', async () => {
     process.env.COMMENT_BODY = '/combine 1+2';
@@ -445,7 +470,10 @@ describe('JobCommands.combine', () => {
     const job = newJob();
     await job.combine();
 
-    expect(mocks.gitAddConfig).toHaveBeenCalledWith('user.name', 'github-actions[bot]');
+    expect(mocks.gitAddConfig).toHaveBeenCalledWith(
+      'user.name',
+      'github-actions[bot]',
+    );
     expect(mocks.gitRaw).toHaveBeenCalledWith([
       'fetch',
       'origin',

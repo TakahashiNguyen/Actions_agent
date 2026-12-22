@@ -46,7 +46,9 @@ describe('PluginInstaller', () => {
       },
     });
     const res = await inst.install(['p1'], 'architect');
-    expect(res.results).toEqual([{ plugin: 'p1', success: false, error: 'boom' }]);
+    expect(res.results).toEqual([
+      { plugin: 'p1', success: false, error: 'boom' },
+    ]);
     expect(calls).toEqual([['claude', 'plugin', 'install', '--yes', 'p1']]);
   });
 
@@ -66,19 +68,14 @@ describe('PluginInstaller', () => {
     const run = vi.fn().mockResolvedValue({ ok: true });
     const inst = new PluginInstaller({ acceptCommandMap: map, run });
     await inst.install(['p1'], 'architect');
-    expect(run.mock.calls[0][1]).toEqual([
-      'plugin',
-      'install',
-      '--yes',
-      'p1',
-    ]);
+    expect(run.mock.calls[0][1]).toEqual(['plugin', 'install', '--yes', 'p1']);
   });
 
   it('dùng binary CLI tùy chỉnh qua props.cmd', async () => {
     let used = '';
     const inst = new PluginInstaller({
       cmd: 'claude-code',
-      run: async (cmd) => {
+      run: async cmd => {
         used = cmd;
         return { ok: true };
       },

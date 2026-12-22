@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ConfigBlockReader } from '../../src/scripts/claude_setup/ConfigBlockReader';
 import { ClaudeSetupOrchestrator } from '../../src/scripts/claude_setup/ClaudeSetupOrchestrator';
+import { ConfigBlockReader } from '../../src/scripts/claude_setup/ConfigBlockReader';
 import { PluginInstaller } from '../../src/scripts/claude_setup/PluginInstaller';
 import { SkillChecker } from '../../src/scripts/claude_setup/SkillChecker';
 
@@ -75,7 +75,10 @@ describe('ClaudeSetupOrchestrator', () => {
     expect(res.isSuccess()).toBe(true);
     expect(res.getInstalledPlugins()).toEqual(['p1', 'p2']);
     expect(res.getErrors()).toEqual([]);
-    expect(installerImpl.install).toHaveBeenCalledWith(['p1', 'p2'], 'architect');
+    expect(installerImpl.install).toHaveBeenCalledWith(
+      ['p1', 'p2'],
+      'architect',
+    );
   });
 
   it('plugin cài có lỗi error → success=false, push errors, installedPlugins bỏ qua', async () => {
@@ -118,7 +121,10 @@ describe('ClaudeSetupOrchestrator', () => {
       skipped: false,
     });
 
-    const orch = new ClaudeSetupOrchestrator({ role: 'architect', skillsDir: 'x' });
+    const orch = new ClaudeSetupOrchestrator({
+      role: 'architect',
+      skillsDir: 'x',
+    });
     const res = await orch.run();
 
     expect(res.isSuccess()).toBe(true);
@@ -134,7 +140,10 @@ describe('ClaudeSetupOrchestrator', () => {
       skipped: false,
     });
 
-    const orch = new ClaudeSetupOrchestrator({ role: 'architect', skillsDir: 'x' });
+    const orch = new ClaudeSetupOrchestrator({
+      role: 'architect',
+      skillsDir: 'x',
+    });
     const res = await orch.run();
 
     expect(res.isSuccess()).toBe(false);
@@ -155,7 +164,10 @@ describe('ClaudeSetupOrchestrator', () => {
       skipped: false,
     });
 
-    const orch = new ClaudeSetupOrchestrator({ role: 'architect', skillsDir: 'x' });
+    const orch = new ClaudeSetupOrchestrator({
+      role: 'architect',
+      skillsDir: 'x',
+    });
     const res = await orch.run();
 
     expect(res.isSuccess()).toBe(false);

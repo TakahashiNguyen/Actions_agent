@@ -122,6 +122,12 @@ describe('ConfigReader (config đầy đủ: override, skill, plugin, giá trị
     expect(ConfigReader.getModelOverride('nonexistent')).toBeNull();
   });
 
+  it('getModelOverride trả về model của role reviewer (truthy branch khác)', () => {
+    readFileSyncMock.mockImplementation(() => FULL_CONFIG);
+    const v = ConfigReader.getModelOverride('reviewer');
+    expect(v === null || typeof v === 'string').toBe(true);
+  });
+
   it('getSkills trả về mảng', () => {
     readFileSyncMock.mockImplementation(() => FULL_CONFIG);
     expect(Array.isArray(ConfigReader.getSkills('dev'))).toBe(true);

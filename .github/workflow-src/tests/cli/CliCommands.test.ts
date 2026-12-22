@@ -1,4 +1,14 @@
+import * as fs from 'fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  CliCommands,
+  initialPhaseState,
+  readFlag,
+  requireFlag,
+  requireIntFlag,
+} from '../../src/cli/CliCommands';
+import { StateManager } from '../../src/scripts/state';
 
 const fsMocks = vi.hoisted(() => ({
   appendFileSync: vi.fn(),
@@ -17,8 +27,6 @@ vi.mock('fs', () => {
     },
   };
 });
-
-import * as fs from 'fs';
 
 const mocks = vi.hoisted(() => ({
   createComment: vi.fn(),
@@ -45,7 +53,13 @@ vi.mock('@octokit/rest', () => {
   } = mocks;
   class Octokit {
     rest = {
-      issues: { createComment, listComments, listLabelsOnIssue, addLabels, get: issuesGet },
+      issues: {
+        createComment,
+        listComments,
+        listLabelsOnIssue,
+        addLabels,
+        get: issuesGet,
+      },
       pulls: { get: pullsGet },
     };
   }
@@ -75,15 +89,6 @@ vi.mock('../../src/scripts/claude_invoke', () => {
   }
   return { ClaudeInvoker };
 });
-
-import {
-  CliCommands,
-  initialPhaseState,
-  readFlag,
-  requireFlag,
-  requireIntFlag,
-} from '../../src/cli/CliCommands';
-import { StateManager } from '../../src/scripts/state';
 
 const origEnv = { ...process.env };
 
@@ -116,10 +121,18 @@ describe('flag helpers', () => {
   });
 
   it('requireIntFlag: giá trị không phải int dương ném lỗi', () => {
-    expect(requireIntFlag(['node', 'cli', '--issue', '42'], '--issue')).toBe(42);
-    expect(() => requireIntFlag(['node', 'cli', '--issue', '0'], '--issue')).toThrow();
-    expect(() => requireIntFlag(['node', 'cli', '--issue', 'abc'], '--issue')).toThrow();
-    expect(() => requireIntFlag(['node', 'cli', '--issue', '-3'], '--issue')).toThrow();
+    expect(requireIntFlag(['node', 'cli', '--issue', '42'], '--issue')).toBe(
+      42,
+    );
+    expect(() =>
+      requireIntFlag(['node', 'cli', '--issue', '0'], '--issue'),
+    ).toThrow();
+    expect(() =>
+      requireIntFlag(['node', 'cli', '--issue', 'abc'], '--issue'),
+    ).toThrow();
+    expect(() =>
+      requireIntFlag(['node', 'cli', '--issue', '-3'], '--issue'),
+    ).toThrow();
   });
 });
 
@@ -151,9 +164,15 @@ describe('CliCommands pure methods', () => {
   });
 
   it('splitRepository: sai định dạng ném lỗi', () => {
-    expect(() => cmd.splitRepository('')).toThrow('GITHUB_REPOSITORY chưa được thiết lập');
-    expect(() => cmd.splitRepository('a/b/c')).toThrow('repository không hợp lệ: a/b/c');
-    expect(() => cmd.splitRepository('owner')).toThrow('repository không hợp lệ: owner');
+    expect(() => cmd.splitRepository('')).toThrow(
+      'GITHUB_REPOSITORY chưa được thiết lập',
+    );
+    expect(() => cmd.splitRepository('a/b/c')).toThrow(
+      'repository không hợp lệ: a/b/c',
+    );
+    expect(() => cmd.splitRepository('owner')).toThrow(
+      'repository không hợp lệ: owner',
+    );
   });
 
   it('requireIssue: flag --issue ưu tiên env', () => {
@@ -194,7 +213,9 @@ describe('CliCommands pure methods', () => {
     mocks.setupIsSuccess.mockReturnValue(false);
     mocks.setupGetErrors.mockReturnValue(['e1']);
     mocks.setupGetWarnings.mockReturnValue(['w1']);
-    await expect(cmd.invokeRole('po', 'x')).rejects.toThrow('setup role po thất bại');
+    await expect(cmd.invokeRole('po', 'x')).rejects.toThrow(
+      'setup role po thất bại',
+    );
   });
 
   it('invokeRole invoker thất bại ném lỗi', async () => {
@@ -227,7 +248,11 @@ describe('CliCommands pure methods', () => {
     process.env.COMMENT_USER_TYPE = 'Bot';
     const spy = vi.spyOn(cmd, 'emitParse');
     await cmd.parse();
-    expect(spy).toHaveBeenCalledWith({ isBot: true, issueNumber: '', command: '' });
+    expect(spy).toHaveBeenCalledWith({
+      isBot: true,
+      issueNumber: '',
+      command: '',
+    });
     expect(mocks.listComments).not.toHaveBeenCalled();
   });
 
@@ -237,7 +262,11 @@ describe('CliCommands pure methods', () => {
     process.env.COMMENT_USER = 'alice';
     const spy = vi.spyOn(cmd, 'emitParse');
     await cmd.parse();
-    expect(spy).toHaveBeenCalledWith({ isBot: false, issueNumber: '', command: '' });
+    expect(spy).toHaveBeenCalledWith({
+      isBot: false,
+      issueNumber: '',
+      command: '',
+    });
   });
 
   it('emitParse: GITHUB_OUTPUT định nghĩa → appendFileSync', () => {
@@ -259,11 +288,16 @@ describe('CliCommands pure methods', () => {
   });
 
   it('labels: in từng label', async () => {
-    mocks.listLabelsOnIssue.mockResolvedValue({ data: [{ name: 'a' }, { name: 'b' }] });
+    mocks.listLabelsOnIssue.mockResolvedValue({
+      data: [{ name: 'a' }, { name: 'b' }],
+    });
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     await cmd.labels(['node', 'cli', '--pr', '5']);
     expect(mocks.listLabelsOnIssue).toHaveBeenCalledWith({
-      owner: 'owner', repo: 'repo', issue_number: 5, per_page: 100,
+      owner: 'owner',
+      repo: 'repo',
+      issue_number: 5,
+      per_page: 100,
     });
     expect(log).toHaveBeenCalledWith('a');
     expect(log).toHaveBeenCalledWith('b');
@@ -273,19 +307,40 @@ describe('CliCommands pure methods', () => {
     mocks.addLabels.mockResolvedValue({});
     await cmd.addLabel(['node', 'cli', '--pr', '5', '--label', 'x']);
     expect(mocks.addLabels).toHaveBeenCalledWith({
-      owner: 'owner', repo: 'repo', issue_number: 5, labels: ['x'],
+      owner: 'owner',
+      repo: 'repo',
+      issue_number: 5,
+      labels: ['x'],
     });
   });
 
   it('aggregate: success → AWAITING_SELECTION, failure → INTAKE, ghi file out', () => {
     const writeFile = fsMocks.writeFileSync;
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    cmd.aggregate(['node', 'cli', '--issue', '1', '--result', 'success', '--out', '/tmp/out.json']);
+    cmd.aggregate([
+      'node',
+      'cli',
+      '--issue',
+      '1',
+      '--result',
+      'success',
+      '--out',
+      '/tmp/out.json',
+    ]);
     expect(writeFile).toHaveBeenCalledWith(
       '/tmp/out.json',
       expect.stringContaining('"phase": "awaiting-selection"'),
     );
-    cmd.aggregate(['node', 'cli', '--issue', '1', '--result', 'failure', '--out', '/tmp/out2.json']);
+    cmd.aggregate([
+      'node',
+      'cli',
+      '--issue',
+      '1',
+      '--result',
+      'failure',
+      '--out',
+      '/tmp/out2.json',
+    ]);
     expect(writeFile).toHaveBeenCalledWith(
       '/tmp/out2.json',
       expect.stringContaining('"phase": "intake"'),
@@ -294,8 +349,13 @@ describe('CliCommands pure methods', () => {
 
   it('runRole: thành công in output', async () => {
     mocks.setupRun.mockResolvedValue(undefined);
-    mocks.invokerInvoke.mockResolvedValue({ success: true, output: 'role output' });
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mocks.invokerInvoke.mockResolvedValue({
+      success: true,
+      output: 'role output',
+    });
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
     await cmd.runRole(['node', 'cli', '--role', 'po', '--input', 'x']);
     expect(write).toHaveBeenCalledWith('role output\n');
     expect(process.exitCode).toBeUndefined();
@@ -313,16 +373,23 @@ describe('CliCommands pure methods', () => {
   it('po: đăng phản hồi + state, in notice', async () => {
     mocks.issuesGet.mockResolvedValue({ data: { title: 't', body: 'b' } });
     mocks.setupRun.mockResolvedValue(undefined);
-    mocks.invokerInvoke.mockResolvedValue({ success: true, output: 'po output' });
+    mocks.invokerInvoke.mockResolvedValue({
+      success: true,
+      output: 'po output',
+    });
     const postWithState = vi
       .spyOn(StateManager.prototype, 'postWithState')
       .mockResolvedValue(undefined);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
     await cmd.po(['node', 'cli', '--issue', '3']);
     expect(postWithState).toHaveBeenCalledTimes(1);
     expect(mocks.issuesGet).toHaveBeenCalledWith({
-      owner: 'owner', repo: 'repo', issue_number: 3,
+      owner: 'owner',
+      repo: 'repo',
+      issue_number: 3,
     });
     expect(log).toHaveBeenCalledWith(expect.stringContaining('::notice::'));
     expect(write).toHaveBeenCalledWith('po output\n');
@@ -333,10 +400,14 @@ describe('CliCommands pure methods', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     await cmd.postHelp(['node', 'cli', '--issue', '3']);
     expect(mocks.createComment).toHaveBeenCalledWith({
-      owner: 'owner', repo: 'repo', issue_number: 3,
+      owner: 'owner',
+      repo: 'repo',
+      issue_number: 3,
       body: expect.stringContaining('/po'),
     });
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('Đã đăng bảng lệnh'));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('Đã đăng bảng lệnh'),
+    );
   });
 
   it('commandArg: in argument trimmed', () => {

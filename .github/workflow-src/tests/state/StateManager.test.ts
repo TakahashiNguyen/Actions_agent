@@ -1,10 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GhApiLike } from '../../src/scripts/state/GhApiClient';
 import { StateManager } from '../../src/scripts/state/StateManager';
 import type { StateProps } from '../../src/scripts/state/StateModels';
 
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock('node:fs', async importOriginal => {
   const actual = await importOriginal<typeof import('node:fs')>();
   return {
     ...actual,
@@ -12,8 +13,6 @@ vi.mock('node:fs', async (importOriginal) => {
     readFileSync: vi.fn(() => ''),
   };
 });
-
-import { existsSync, readFileSync } from 'node:fs';
 
 const MARKER = '<!-- sdlc-state:';
 
@@ -32,11 +31,13 @@ const validState: StateProps = {
 
 const validStateJson = JSON.stringify(validState);
 
-const makeGh = (overrides: {
-  listCommentsReturn?: string;
-  createComment?: ReturnType<typeof vi.fn>;
-  updateComment?: ReturnType<typeof vi.fn>;
-} = {}): GhApiLike => {
+const makeGh = (
+  overrides: {
+    listCommentsReturn?: string;
+    createComment?: ReturnType<typeof vi.fn>;
+    updateComment?: ReturnType<typeof vi.fn>;
+  } = {},
+): GhApiLike => {
   return {
     listComments: vi.fn(async () => overrides.listCommentsReturn ?? '[]'),
     listLabels: vi.fn(async () => ''),
@@ -93,7 +94,11 @@ describe('StateManager.stateCommentId', () => {
     const gh = makeGh({
       listCommentsReturn: JSON.stringify([
         { id: 1, user: { login: 'other' }, body: 'x' },
-        { id: 2, user: { login: 'github-actions[bot]' }, body: `${MARKER}{}-->` },
+        {
+          id: 2,
+          user: { login: 'github-actions[bot]' },
+          body: `${MARKER}{}-->`,
+        },
         { id: 3, user: { login: 'github-actions[bot]' }, body: 'không marker' },
       ]),
     });
@@ -158,9 +163,9 @@ describe('StateManager.stateLoad', () => {
     const m = makeManager(gh);
     const state = await m.stateLoad();
     expect(state.updated_by).toBe('state-fallback');
-    const writes = vi.mocked(process.stderr.write).mock.calls.map(
-      (args) => args[0],
-    );
+    const writes = vi
+      .mocked(process.stderr.write)
+      .mock.calls.map(args => args[0]);
     expect(writes.join('')).toContain('không khớp schema SDLC');
   });
 
@@ -193,9 +198,9 @@ describe('StateManager.stateSave', () => {
   it('ném lỗi khi JSON không khớp schema', async () => {
     const gh = makeGh();
     const m = makeManager(gh);
-    await expect(
-      m.stateSave(JSON.stringify({ version: 0 })),
-    ).rejects.toThrow('không khớp schema SDLC, từ chối ghi');
+    await expect(m.stateSave(JSON.stringify({ version: 0 }))).rejects.toThrow(
+      'không khớp schema SDLC, từ chối ghi',
+    );
   });
 
   it('gọi updateComment khi đã có cid', async () => {

@@ -39,9 +39,9 @@ describe('StateMarkerParser', () => {
     });
 
     it('ném lỗi khi không có marker', () => {
-      expect(() =>
-        parser.swapMarker('không có marker', '{"x":1}'),
-      ).toThrow('state comment không còn marker');
+      expect(() => parser.swapMarker('không có marker', '{"x":1}')).toThrow(
+        'state comment không còn marker',
+      );
     });
   });
 });

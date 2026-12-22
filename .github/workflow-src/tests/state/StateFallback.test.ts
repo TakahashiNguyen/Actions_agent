@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { StateFallback } from '../../src/scripts/state/StateFallback';
 
-const makeGh = (overrides: Partial<{
-  listLabels: (repository: string, issueNumber: number) => Promise<string>;
-  listPulls: (repository: string, issueNumber: number) => Promise<string>;
-}> = {}) => {
+const makeGh = (
+  overrides: Partial<{
+    listLabels: (repository: string, issueNumber: number) => Promise<string>;
+    listPulls: (repository: string, issueNumber: number) => Promise<string>;
+  }> = {},
+) => {
   const listLabels = overrides.listLabels ?? (async () => '');
   const listPulls = overrides.listPulls ?? (async () => '[]');
   return { listLabels, listPulls };
@@ -101,15 +103,41 @@ describe('StateFallback', () => {
       const gh = makeGh({
         listPulls: async () =>
           JSON.stringify([
-            { id: 3, branch: 'feature/a', status: 'open', gate: 'pending', rounds: 0 },
-            { id: 4, branch: 'feature/b', status: 'open', gate: 'pending', rounds: 0 },
+            {
+              id: 3,
+              branch: 'feature/a',
+              status: 'open',
+              gate: 'pending',
+              rounds: 0,
+            },
+            {
+              id: 4,
+              branch: 'feature/b',
+              status: 'open',
+              gate: 'pending',
+              rounds: 0,
+            },
           ]),
       });
       const fb = new StateFallback(gh as any);
       const solutions = await (fb as any).readSolutions('owner/repo', 1);
       expect(solutions).toEqual([
-        { id: 3, branch: 'feature/a', pr: 3, status: 'open', gate: 'pending', rounds: 0 },
-        { id: 4, branch: 'feature/b', pr: 4, status: 'open', gate: 'pending', rounds: 0 },
+        {
+          id: 3,
+          branch: 'feature/a',
+          pr: 3,
+          status: 'open',
+          gate: 'pending',
+          rounds: 0,
+        },
+        {
+          id: 4,
+          branch: 'feature/b',
+          pr: 4,
+          status: 'open',
+          gate: 'pending',
+          rounds: 0,
+        },
       ]);
     });
 

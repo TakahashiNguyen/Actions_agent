@@ -7,18 +7,23 @@ const holder = vi.hoisted(() => ({
   rest: {
     issues: {
       listComments: vi.fn(async () => ({ data: [{ id: 1, body: 'c' }] })),
-      listLabelsOnIssue: vi.fn(async () => ({ data: [{ name: 'a' }, { name: 'b' }] })),
+      listLabelsOnIssue: vi.fn(async () => ({
+        data: [{ name: 'a' }, { name: 'b' }],
+      })),
       createComment: vi.fn(async () => ({})),
       updateComment: vi.fn(async () => ({})),
     },
     pulls: {
-      get: vi.fn(async () => ({ data: { head: { repo: { full_name: 'owner/repo' } } } })),
+      get: vi.fn(async () => ({
+        data: { head: { repo: { full_name: 'owner/repo' } } },
+      })),
     },
   },
 }));
 
 vi.mock('@octokit/rest', async () => {
-  const actual = await vi.importActual<typeof import('@octokit/rest')>('@octokit/rest');
+  const actual =
+    await vi.importActual<typeof import('@octokit/rest')>('@octokit/rest');
   return {
     ...actual,
     Octokit: class {
@@ -94,7 +99,13 @@ describe('GhApiClient', () => {
     const result = await client.listPulls('owner/repo', 1);
     const parsed = JSON.parse(result);
     expect(parsed).toEqual([
-      { id: 3, branch: 'feature/a', status: 'open', gate: 'pending', rounds: 0 },
+      {
+        id: 3,
+        branch: 'feature/a',
+        status: 'open',
+        gate: 'pending',
+        rounds: 0,
+      },
     ]);
     expect(holder.request).toHaveBeenCalledWith(
       'GET /repos/{owner}/{repo}/issues/{issue_number}/pulls',
