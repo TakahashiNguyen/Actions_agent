@@ -16,12 +16,6 @@ const fsMocks = vi.hoisted(() => ({
   },
 }));
 
-const dirEntry = {
-  name: 'some-pkg',
-  isSymbolicLink: () => false,
-  isDirectory: () => false,
-} as unknown as import('fs').Dirent;
-
 vi.mock('fs', () => {
   const { appendFileSync, readdirSync, promises } = fsMocks;
   return { appendFileSync, readdirSync, promises };
