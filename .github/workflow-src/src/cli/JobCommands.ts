@@ -60,51 +60,16 @@ export class JobCommands extends CliCommands {
     await fs.promises.cp('.github/workflow-src/dist', stage, {
       recursive: true,
     });
+    // pnpm đặt symlink node_modules/<pkg> -> .pnpm/... (tuyệt đối). Nếu giữ
+    // symlink thì artifact trên runner không resolve được module phụ thuộc
+    // (ERR_MODULE_NOT_FOUND @octokit/core). Dùng dereference:true để copy
+    // bản thân mục đích của mỗi symlink thành file/thư mục thật, artifact
+    // hoàn toàn self-contained, không cần .pnpm và không cần symlink.
     await fs.promises.cp(
       '.github/workflow-src/node_modules',
       path.join(stage, 'node_modules'),
-      { recursive: true },
+      { recursive: true, dereference: true },
     );
-    // pnpm đặt symlink node_modules/<pkg> -> .pnpm/... với đường dẫn tuyệt đối.
-    // Copy nguyên thì symlink trỏ thư mục /home/runner/... trên runner không
-    // tồn tại -> ERR_MODULE_NOT_FOUND. Ghi đè symlink thành tương đối, và remap
-    // target trỏ từ source node_modules vào stage node_modules để artifact
-    // self-contained.
-    const sourceNm = path.resolve('.github/workflow-src/node_modules');
-    const stageNm = path.join(stage, 'node_modules');
-    for (let depth = 0; depth < 6; depth += 1) {
-      let changed = false;
-      const rewrite = (dir: string): void => {
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-          const link = path.join(dir, entry.name);
-          if (entry.isSymbolicLink()) {
-            const target = fs.readlinkSync(link);
-            const absTarget = path.resolve(dir, target);
-            // Remap target nằm trong source node_modules vào stage.
-            let stageTarget: string;
-            if (
-              absTarget === sourceNm ||
-              absTarget.startsWith(sourceNm + path.sep)
-            ) {
-              stageTarget = path.join(
-                stageNm,
-                path.relative(sourceNm, absTarget),
-              );
-            } else {
-              stageTarget = absTarget;
-            }
-            const relative = path.relative(dir, stageTarget);
-            fs.rmSync(link, { force: true });
-            fs.symlinkSync(relative, link);
-            changed = true;
-          } else if (entry.isDirectory()) {
-            rewrite(link);
-          }
-        }
-      };
-      rewrite(path.join(stage, 'node_modules'));
-      if (!changed) break;
-    }
     console.log(`::notice::Đã stage runtime artifact vào ${stage}.`);
   }
 

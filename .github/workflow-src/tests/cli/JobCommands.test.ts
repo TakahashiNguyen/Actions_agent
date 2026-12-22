@@ -199,10 +199,9 @@ describe('JobCommands.stageArtifact', () => {
     expect(fsMocks.promises.cp).toHaveBeenCalledWith(
       '.github/workflow-src/node_modules',
       expect.stringContaining('.runtime/node_modules'),
-      { recursive: true },
+      { recursive: true, dereference: true },
     );
-    // symlink pnpm -> .pnpm phải được rewrite thành tương đối trong stage.
-    expect(fsMocks.readdirSync).toHaveBeenCalled();
+    // symlink pnpm được materialize thành bản copy thật qua dereference:true.
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining('Đã stage runtime artifact vào'),
     );
