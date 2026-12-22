@@ -27,11 +27,9 @@ permissions:
 
 env:
   SDLC_ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-  # Rollup bundle src/cli.ts + tất cả dependencies thành dist/cli.bundle.js,
-  # artifact chỉ chứa file bundle duy nhất (self-contained, không cần
-  # node_modules/.pnpm trên runner). Các job sau download artifact và chạy
-  # node "${CLI}" <command>.
-  CLI: .github/workflow-src/dist/cli.bundle.js
+  # Artifact chứa cli.bundle.js ở root, được download vào .github/workflow-src.
+  # Bundle tự chứa dependencies nên các job chỉ cần chạy node "${CLI}" <command>.
+  CLI: .github/workflow-src/cli.bundle.js
   # PR number dùng cho protected-paths (nếu chạy trên PR).
   PR_NUMBER: ${{ github.event.pull_request.number || '' }}
 
