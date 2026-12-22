@@ -5,6 +5,7 @@ import { SdlcCli } from '../../src/cli';
 const fsMocks = vi.hoisted(() => ({
   appendFileSync: vi.fn(),
   writeFileSync: vi.fn(),
+  readdirSync: vi.fn(() => []),
   rm: vi.fn(),
   mkdir: vi.fn(),
   cp: vi.fn(),
@@ -13,6 +14,7 @@ const fsMocks = vi.hoisted(() => ({
 vi.mock('fs', () => ({
   appendFileSync: fsMocks.appendFileSync,
   writeFileSync: fsMocks.writeFileSync,
+  readdirSync: fsMocks.readdirSync,
   existsSync: vi.fn(() => false),
   readFileSync: vi.fn(() => ''),
   promises: {

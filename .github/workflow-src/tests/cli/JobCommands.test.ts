@@ -5,6 +5,7 @@ import type * as stateModule from '../../src/scripts/state';
 
 const fsMocks = vi.hoisted(() => ({
   appendFileSync: vi.fn(),
+  readdirSync: vi.fn(() => []),
   promises: {
     rm: vi.fn().mockResolvedValue(undefined),
     mkdir: vi.fn().mockResolvedValue(undefined),
@@ -13,8 +14,8 @@ const fsMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('fs', () => {
-  const { appendFileSync, promises } = fsMocks;
-  return { appendFileSync, promises };
+  const { appendFileSync, readdirSync, promises } = fsMocks;
+  return { appendFileSync, readdirSync, promises };
 });
 
 const mocks = vi.hoisted(() => ({
@@ -200,6 +201,8 @@ describe('JobCommands.stageArtifact', () => {
       expect.stringContaining('.runtime/node_modules'),
       { recursive: true },
     );
+    // symlink pnpm -> .pnpm phải được rewrite thành tương đối trong stage.
+    expect(fsMocks.readdirSync).toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining('Đã stage runtime artifact vào'),
     );

@@ -324,5 +324,10 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdlc-dist
+          path: .github/workflow-src
+
       - name: Final note
         run: node "${CLI}" notify
