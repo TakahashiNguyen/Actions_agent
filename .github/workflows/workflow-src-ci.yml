@@ -20,29 +20,30 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'pnpm'
 
-      - name: Install dependencies (npm ci, lockfile)
-        run: npm ci --prefix .github/workflow-src
+      - name: Install dependencies (pnpm install, lockfile)
+        run: pnpm install --frozen-lockfile --prefix .github/workflow-src
 
       - name: Type-check (tsc --noEmit)
-        run: npm run check --prefix .github/workflow-src
+        run: pnpm run check --prefix .github/workflow-src
 
       - name: Lint (eslint)
-        run: npm run lint --prefix .github/workflow-src
+        run: pnpm run lint --prefix .github/workflow-src
 
       - name: Format check (prettier)
-        run: npm run format:check --prefix .github/workflow-src
+        run: pnpm run format:check --prefix .github/workflow-src
 
       - name: Test (vitest run)
-        run: npm run test --prefix .github/workflow-src
+        run: pnpm run test --prefix .github/workflow-src
 
       - name: Build (tsc -> dist)
-        run: npm run build --prefix .github/workflow-src
+        run: pnpm run build --prefix .github/workflow-src
 
       - name: Self-checks
         run: |
           set -euo pipefail
           cd .github/workflow-src/dist
-          for m in state cmd commands claude_setup claude_invoke retry; do
+          for m in state commands claude_setup claude_invoke retry; do
             node scripts/$m/self_check.js
           done

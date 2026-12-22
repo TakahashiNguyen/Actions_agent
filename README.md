@@ -37,8 +37,8 @@ Toàn bộ logic nghiệp vụ (parse/validate lệnh, state comment, invoke Cla
 skill/plugin) nằm trong project TypeScript `.github/workflow-src` (OOP chặt, mỗi
 class 1 file, Zod validate). Workflow **không** còn dùng script bash:
 
-- Job `build` chạy `npm ci` → `npm run check` (tsc) → `npm run lint` (eslint) →
-  `npm run build` (tsc → `dist`), rồi upload artifact `sdlc-dist` (dist +
+- Job `build` chạy `pnpm install --frozen-lockfile` → `pnpm run check` (tsc) → `pnpm run lint` (eslint) →
+  `pnpm run build` (tsc → `dist`), rồi upload artifact `sdlc-dist` (dist +
   node_modules runtime).
 - Các job khác download artifact và gọi `node .github/workflow-src/dist/cli.js
   <command>` (parse, state-load, state-save, aggregate, run-role, po, …).
