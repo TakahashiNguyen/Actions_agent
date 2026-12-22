@@ -16,11 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
         with:
-          node-version: '22'
-          cache: 'pnpm'
+          runtime: node@22
+          cache: true
 
       - name: Install dependencies (pnpm install, lockfile)
         run: pnpm install --frozen-lockfile --prefix .github/workflow-src
@@ -34,11 +34,19 @@ jobs:
       - name: Format check (prettier)
         run: pnpm run format:check --prefix .github/workflow-src
 
-      - name: Test (vitest run)
-        run: pnpm run test --prefix .github/workflow-src
+      - name: Test + Coverage (vitest, threshold ≥80%)
+        run: pnpm run coverage --prefix .github/workflow-src
 
       - name: Build (tsc -> dist)
         run: pnpm run build --prefix .github/workflow-src
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: .github/workflow-src/coverage
+          retention-days: 14
 
       - name: Self-checks
         run: |
