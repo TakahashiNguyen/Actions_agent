@@ -89,4 +89,49 @@ describe('ContextLoader (stub fs, không đọc file thật)', () => {
     expect(result.skills).toEqual([]);
     expect(result.context).not.toContain('--- SKILL: missing-skill ---');
   });
+
+  it('nạp role, skill tồn tại và plugins cùng lúc (cả hai vòng lặp chạy)', () => {
+    existsSyncMock.mockImplementation(
+      (p: string) =>
+        p === path.join(ROLES_DIR, 'dev.md') ||
+        p === path.join(SKILLS_DIR, 'sdlc-conventions.md'),
+    );
+    readFileSyncMock.mockImplementation((p: string) => {
+      if (p === path.join(ROLES_DIR, 'dev.md')) return 'role prompt dev';
+      if (p === path.join(SKILLS_DIR, 'sdlc-conventions.md'))
+        return 'content skill';
+      throw new Error('unexpected read: ' + p);
+    });
+
+    const result = ContextLoader.loadContext('dev', {
+      ...config,
+      skills: { dev: ['sdlc-conventions'] },
+      plugins: { dev: ['skill@demo', 'plugin@x'] },
+    });
+
+    expect(result.context).toContain('--- PROMPT ROLE: dev ---');
+    expect(result.context).toContain('--- SKILL: sdlc-conventions ---');
+    expect(result.skills).toEqual(['sdlc-conventions']);
+    expect(result.plugins).toEqual(['skill@demo', 'plugin@x']);
+  });
+
+  it('role không có skill và không có plugin → skills/plugins rỗng (nhánh else)', () => {
+    existsSyncMock.mockImplementation(
+      (p: string) => p === path.join(ROLES_DIR, 'admin.md'),
+    );
+    readFileSyncMock.mockImplementation((p: string) => {
+      if (p === path.join(ROLES_DIR, 'admin.md')) return 'role prompt admin';
+      throw new Error('unexpected read: ' + p);
+    });
+
+    const result = ContextLoader.loadContext('admin', {
+      ...config,
+      skills: {},
+      plugins: {},
+    });
+
+    expect(result.context).toContain('--- PROMPT ROLE: admin ---');
+    expect(result.skills).toEqual([]);
+    expect(result.plugins).toEqual([]);
+  });
 });

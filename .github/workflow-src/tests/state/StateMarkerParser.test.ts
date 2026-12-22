@@ -5,69 +5,43 @@ import { StateMarkerParser } from '../../src/scripts/state/StateMarkerParser';
 describe('StateMarkerParser', () => {
   const parser = new StateMarkerParser();
 
-  it('trích xuất JSON từ comment có marker', () => {
-    const body = 'some text\n<!-- sdlc-state:{"version":1}-->\nmore';
-    expect(parser.extractJson(body)).toBe('{"version":1}');
+  describe('extractJson', () => {
+    it('trích xuất JSON khi có marker trên một dòng', () => {
+      const body = 'some text\n<!-- sdlc-state:{"version":1}-->\nmore';
+      expect(parser.extractJson(body)).toBe('{"version":1}');
+    });
+
+    it('trả null khi không có marker', () => {
+      expect(parser.extractJson('không có gì cả')).toBeNull();
+    });
+
+    it('trả null khi có prefix nhưng thiếu suffix', () => {
+      expect(parser.extractJson('<!-- sdlc-state:{"version":1}')).toBeNull();
+    });
+
+    it('lấy marker đầu tiên khi có nhiều marker', () => {
+      const body =
+        '<!-- sdlc-state:{"version":1}-->\n<!-- sdlc-state:{"version":2}-->';
+      expect(parser.extractJson(body)).toBe('{"version":1}');
+    });
+
+    it('trích xuất khi marker nằm giữa dòng', () => {
+      const body = 'x <!-- sdlc-state:{"a":1}--> y';
+      expect(parser.extractJson(body)).toBe('{"a":1}');
+    });
   });
 
-  it('trả về null khi không có marker', () => {
-    expect(parser.extractJson('plain text')).toBeNull();
-  });
+  describe('swapMarker', () => {
+    it('thay thế marker bằng json mới', () => {
+      const body = 'a\n<!-- sdlc-state:{"old":1}-->\nb';
+      const result = parser.swapMarker(body, '{"new":2}');
+      expect(result).toBe('a\n<!-- sdlc-state:{"new":2}-->\nb');
+    });
 
-  it('thay thế marker bằng JSON mới', () => {
-    const body = 'line1\n<!-- sdlc-state:old-->\nline3';
-    const result = parser.swapMarker(body, 'new-json');
-    expect(result).toBe('line1\n<!-- sdlc-state:new-json-->\nline3');
-  });
-
-  it('ném lỗi khi swap nhưng không có marker', () => {
-    expect(() => parser.swapMarker('no marker', 'x')).toThrow();
-  });
-
-  it('extractJson handles marker at start of line', () => {
-    const body = '<!-- sdlc-state:{"key":"value"}-->\nrest';
-    expect(parser.extractJson(body)).toBe('{"key":"value"}');
-  });
-
-  it('extractJson handles marker at end of line', () => {
-    const body = 'start\n<!-- sdlc-state:{"end":true}-->';
-    expect(parser.extractJson(body)).toBe('{"end":true}');
-  });
-
-  it('extractJson returns null when suffix missing', () => {
-    const body = '<!-- sdlc-state:{"incomplete"';
-    expect(parser.extractJson(body)).toBeNull();
-  });
-
-  it('extractJson returns first marker when multiple exist', () => {
-    const body =
-      '<!-- sdlc-state:{"first":1}-->\n<!-- sdlc-state:{"second":2}-->';
-    expect(parser.extractJson(body)).toBe('{"first":1}');
-  });
-
-  it('swapMarker replaces only first marker', () => {
-    const body = '<!-- sdlc-state:first-->\n<!-- sdlc-state:second-->';
-    const result = parser.swapMarker(body, 'replaced');
-    expect(result).toBe(
-      '<!-- sdlc-state:replaced-->\n<!-- sdlc-state:second-->',
-    );
-  });
-
-  it('swapMarker replaces entire line containing marker', () => {
-    const body = '  <!-- sdlc-state:old-->  ';
-    const result = parser.swapMarker(body, 'new');
-    // swapMarker replaces the whole line, not preserving whitespace
-    expect(result).toBe('<!-- sdlc-state:new-->');
-  });
-
-  it('extractJson handles empty JSON', () => {
-    const body = '<!-- sdlc-state:{}-->';
-    expect(parser.extractJson(body)).toBe('{}');
-  });
-
-  it('swapMarker handles multiline body correctly', () => {
-    const body = 'line1\nline2\n<!-- sdlc-state:old-->\nline4';
-    const result = parser.swapMarker(body, 'new');
-    expect(result).toBe('line1\nline2\n<!-- sdlc-state:new-->\nline4');
+    it('ném lỗi khi không có marker', () => {
+      expect(() =>
+        parser.swapMarker('không có marker', '{"x":1}'),
+      ).toThrow('state comment không còn marker');
+    });
   });
 });

@@ -93,4 +93,34 @@ describe('PermissionChecker', () => {
       'không lấy được quyền',
     );
   });
+
+  it('ném lỗi khi Octokit tự ném lỗi (network/API lỗi)', async () => {
+    process.env.GITHUB_REPOSITORY = 'owner/repo';
+    const getPerm = vi.fn().mockRejectedValue(new Error('network error'));
+    MockedOctokit.mockImplementation(function () {
+      this.rest = {
+        repos: { getCollaboratorPermissionLevel: getPerm },
+      };
+    });
+
+    const checker = new PermissionChecker({});
+    await expect(checker.authorPermission('alice')).rejects.toThrow(
+      'network error',
+    );
+  });
+
+  it('ném lỗi khi Octokit ném lỗi không phải Error instance', async () => {
+    process.env.GITHUB_REPOSITORY = 'owner/repo';
+    const getPerm = vi.fn().mockRejectedValue('lỗi chuỗi');
+    MockedOctokit.mockImplementation(function () {
+      this.rest = {
+        repos: { getCollaboratorPermissionLevel: getPerm },
+      };
+    });
+
+    const checker = new PermissionChecker({});
+    await expect(checker.authorPermission('alice')).rejects.toThrow(
+      'lỗi chuỗi',
+    );
+  });
 });

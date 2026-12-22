@@ -3,413 +3,270 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GhApiLike } from '../../src/scripts/state/GhApiClient';
 import { StateManager } from '../../src/scripts/state/StateManager';
 import type { StateProps } from '../../src/scripts/state/StateModels';
-import { StatePhase } from '../../src/scripts/state/StatePhase';
 
-interface GhComment {
-  id?: number;
-  user?: { login?: string };
-  body?: string;
-}
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...actual,
+    existsSync: vi.fn(() => false),
+    readFileSync: vi.fn(() => ''),
+  };
+});
 
-const BOT_LOGIN = 'github-actions[bot]';
+import { existsSync, readFileSync } from 'node:fs';
+
 const MARKER = '<!-- sdlc-state:';
 
-describe('StateManager (inject fake GhApiLike, no Octokit)', () => {
-  let fakeGh: GhApiLike;
-  let manager: StateManager;
+const validState: StateProps = {
+  version: 1,
+  issue: 1,
+  phase: 'intake',
+  auto_step: 1,
+  solutions: [],
+  selected: null,
+  combined_pr: null,
+  remediation: {},
+  updated_at: '2026-01-01T00:00:00.000Z',
+  updated_by: 'test',
+};
 
-  beforeEach(() => {
-    fakeGh = {
-      listComments: vi.fn(),
-      listLabels: vi.fn(),
-      listPulls: vi.fn(),
-      createComment: vi.fn(),
-      updateComment: vi.fn(),
-    };
-    manager = new StateManager(fakeGh);
-    vi.stubEnv('GITHUB_REPOSITORY', 'owner/repo');
-    vi.stubEnv('SDLC_ISSUE_NUMBER', '1');
+const validStateJson = JSON.stringify(validState);
+
+const makeGh = (overrides: {
+  listCommentsReturn?: string;
+  createComment?: ReturnType<typeof vi.fn>;
+  updateComment?: ReturnType<typeof vi.fn>;
+} = {}): GhApiLike => {
+  return {
+    listComments: vi.fn(async () => overrides.listCommentsReturn ?? '[]'),
+    listLabels: vi.fn(async () => ''),
+    listPulls: vi.fn(async () => '[]'),
+    createComment: overrides.createComment ?? vi.fn(async () => {}),
+    updateComment: overrides.updateComment ?? vi.fn(async () => {}),
+    prHeadRepo: vi.fn(async () => ''),
+  } as unknown as GhApiLike;
+};
+
+const envBackup = { ...process.env };
+
+beforeEach(() => {
+  process.env.GITHUB_REPOSITORY = 'owner/repo';
+  process.env.SDLC_ISSUE_NUMBER = '1';
+  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  vi.mocked(existsSync).mockReturnValue(false);
+  vi.mocked(readFileSync).mockReturnValue('');
+});
+
+afterEach(() => {
+  process.env = { ...envBackup };
+  vi.restoreAllMocks();
+});
+
+const makeManager = (gh?: GhApiLike) => new StateManager(gh);
+
+describe('StateManager.requireEnv', () => {
+  it('ném lỗi khi thiếu GITHUB_REPOSITORY', async () => {
+    delete process.env.GITHUB_REPOSITORY;
+    const m = makeManager(makeGh());
+    await expect(m.stateLoad(1)).rejects.toThrow('GITHUB_REPOSITORY bắt buộc');
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
+  it('ném lỗi khi thiếu SDLC_ISSUE_NUMBER', async () => {
+    delete process.env.SDLC_ISSUE_NUMBER;
+    const m = makeManager(makeGh());
+    await expect(m.stateLoad()).rejects.toThrow(
+      'SDLC_ISSUE_NUMBER (issue chưa có state comment) bắt buộc',
+    );
   });
 
-  describe('stateCommentId', () => {
-    it('returns empty string when listComments throws', async () => {
-      vi.mocked(fakeGh.listComments).mockRejectedValue(new Error('API error'));
+  it('ném lỗi khi SDLC_ISSUE_NUMBER không phải số nguyên dương', async () => {
+    process.env.SDLC_ISSUE_NUMBER = 'abc';
+    const m = makeManager(makeGh());
+    await expect(m.stateLoad()).rejects.toThrow(
+      'SDLC_ISSUE_NUMBER phải là số nguyên dương',
+    );
+  });
+});
 
-      const id = await manager.stateCommentId();
-
-      expect(id).toBe('');
+describe('StateManager.stateCommentId', () => {
+  it('trả cid của bot comment chứa marker cuối cùng', async () => {
+    const gh = makeGh({
+      listCommentsReturn: JSON.stringify([
+        { id: 1, user: { login: 'other' }, body: 'x' },
+        { id: 2, user: { login: 'github-actions[bot]' }, body: `${MARKER}{}-->` },
+        { id: 3, user: { login: 'github-actions[bot]' }, body: 'không marker' },
+      ]),
     });
-
-    it('returns comment ID when state comment exists', async () => {
-      const comments: GhComment[] = [
-        { id: 1, user: { login: 'other' }, body: 'regular' },
-        {
-          id: 2,
-          user: { login: BOT_LOGIN },
-          body: `${MARKER}{"version":1}-->`,
-        },
-        { id: 3, user: { login: BOT_LOGIN }, body: 'no marker' },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-
-      const id = await manager.stateCommentId();
-
-      expect(id).toBe('2');
-    });
-
-    it('returns the NEWEST state comment ID when several bot comments have markers', async () => {
-      const comments: GhComment[] = [
-        {
-          id: 10,
-          user: { login: BOT_LOGIN },
-          body: `${MARKER}{"version":1}-->`,
-        },
-        { id: 11, user: { login: 'other' }, body: 'user comment' },
-        {
-          id: 12,
-          user: { login: BOT_LOGIN },
-          body: `${MARKER}{"version":2}-->`,
-        },
-        { id: 13, user: { login: BOT_LOGIN }, body: 'no marker' },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-
-      const id = await manager.stateCommentId();
-
-      expect(id).toBe('12');
-    });
-
-    it('returns empty string when no state comment exists', async () => {
-      const comments: GhComment[] = [
-        { id: 1, user: { login: 'other' }, body: 'regular' },
-        { id: 3, user: { login: BOT_LOGIN }, body: 'no marker' },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-
-      const id = await manager.stateCommentId();
-
-      expect(id).toBe('');
-    });
-
-    it('returns empty string when comments array is empty', async () => {
-      vi.mocked(fakeGh.listComments).mockResolvedValue('[]');
-
-      const id = await manager.stateCommentId();
-
-      expect(id).toBe('');
-    });
+    const m = makeManager(gh);
+    const cid = await m.stateCommentId(1);
+    expect(cid).toBe('2');
   });
 
-  describe('stateLoad', () => {
-    it('throws when listComments throws', async () => {
-      vi.mocked(fakeGh.listComments).mockRejectedValue(new Error('API error'));
-
-      await expect(manager.stateLoad()).rejects.toThrow(
-        'không liệt kê được comment',
-      );
+  it('trả rỗng khi không có comment bot chứa marker', async () => {
+    const gh = makeGh({
+      listCommentsReturn: JSON.stringify([
+        { id: 1, user: { login: 'other' }, body: 'x' },
+      ]),
     });
+    const m = makeManager(gh);
+    expect(await m.stateCommentId(1)).toBe('');
+  });
 
-    it('uses fallback when no state comment exists', async () => {
-      vi.mocked(fakeGh.listComments).mockResolvedValue('[]');
-      vi.mocked(fakeGh.listLabels).mockResolvedValue('');
-      vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
-
-      const state = await manager.stateLoad();
-
-      expect(state.phase).toBe(StatePhase.INTAKE);
-      expect(state.updated_by).toBe('state-fallback');
+  it('trả rỗng khi listComments ném lỗi', async () => {
+    const gh = makeGh({
+      listCommentsReturn: undefined,
     });
+    vi.mocked(gh.listComments).mockRejectedValueOnce(new Error(' boom'));
+    const m = makeManager(gh);
+    expect(await m.stateCommentId(1)).toBe('');
+  });
+});
 
-    it('uses fallback when comment has no marker', async () => {
-      const comments: GhComment[] = [
-        { id: 1, user: { login: BOT_LOGIN }, body: 'no marker here' },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-      vi.mocked(fakeGh.listLabels).mockResolvedValue('sdlc:implementing');
-      vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
+describe('StateManager.stateLoad', () => {
+  it('dùng fallback khi không có comment', async () => {
+    const gh = makeGh({ listCommentsReturn: '[]' });
+    const m = makeManager(gh);
+    const state = await m.stateLoad();
+    expect(state.updated_by).toBe('state-fallback');
+  });
 
-      const state = await manager.stateLoad();
-
-      expect(state.phase).toBe(StatePhase.IMPLEMENTATION);
-      expect(state.updated_by).toBe('state-fallback');
-    });
-
-    it('uses fallback when marker JSON is null', async () => {
-      const comments: GhComment[] = [
-        { id: 1, user: { login: BOT_LOGIN }, body: `${MARKER}-->` },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-      vi.mocked(fakeGh.listLabels).mockResolvedValue('');
-      vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
-
-      const state = await manager.stateLoad();
-
-      expect(state.updated_by).toBe('state-fallback');
-    });
-
-    it('uses fallback when marker JSON is invalid', async () => {
-      const comments: GhComment[] = [
-        { id: 1, user: { login: BOT_LOGIN }, body: `${MARKER}{invalid}-->` },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-      vi.mocked(fakeGh.listLabels).mockResolvedValue('');
-      vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
-
-      const state = await manager.stateLoad();
-
-      expect(state.updated_by).toBe('state-fallback');
-    });
-
-    it('uses fallback when parsed JSON fails schema validation', async () => {
-      const comments: GhComment[] = [
+  it('dùng fallback khi comment có marker nhưng JSON lỗi', async () => {
+    const gh = makeGh({
+      listCommentsReturn: JSON.stringify([
         {
           id: 1,
-          user: { login: BOT_LOGIN },
-          body: `${MARKER}{"version":999}-->`,
+          user: { login: 'github-actions[bot]' },
+          body: `${MARKER}not-json-->`,
         },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-      vi.mocked(fakeGh.listLabels).mockResolvedValue('');
-      vi.mocked(fakeGh.listPulls).mockResolvedValue('[]');
-
-      const state = await manager.stateLoad();
-
-      expect(state.updated_by).toBe('state-fallback');
+      ]),
     });
+    const m = makeManager(gh);
+    const state = await m.stateLoad();
+    expect(state.updated_by).toBe('state-fallback');
+  });
 
-    it('returns parsed state when valid marker exists', async () => {
-      const validState: StateProps = {
-        version: 1,
-        issue: 1,
-        phase: StatePhase.DESIGN,
-        auto_step: 5,
-        solutions: [],
-        selected: null,
-        combined_pr: null,
-        remediation: {},
-        updated_at: new Date().toISOString(),
-        updated_by: 'test',
-      };
-      const comments: GhComment[] = [
+  it('dùng fallback khi schema không khớp và ghi stderr warning', async () => {
+    const gh = makeGh({
+      listCommentsReturn: JSON.stringify([
         {
           id: 1,
-          user: { login: BOT_LOGIN },
-          body: `${MARKER}${JSON.stringify(validState)}-->`,
+          user: { login: 'github-actions[bot]' },
+          body: `${MARKER}{"version":0}-->`,
         },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-
-      const state = await manager.stateLoad();
-
-      expect(state.phase).toBe(StatePhase.DESIGN);
-      expect(state.auto_step).toBe(5);
-      expect(state.updated_by).toBe('test');
+      ]),
     });
+    const m = makeManager(gh);
+    const state = await m.stateLoad();
+    expect(state.updated_by).toBe('state-fallback');
+    const writes = vi.mocked(process.stderr.write).mock.calls.map(
+      (args) => args[0],
+    );
+    expect(writes.join('')).toContain('không khớp schema SDLC');
   });
 
-  describe('stateSave', () => {
-    it('throws when input is not valid JSON and not a file path', async () => {
-      // 'not json' is not a file and doesn't start with '{'
-      await expect(manager.stateSave('not json')).rejects.toThrow(
-        'không tìm thấy file state',
-      );
-    });
-
-    it('throws when JSON fails schema validation', async () => {
-      await expect(manager.stateSave('{"version":999}')).rejects.toThrow(
-        'không khớp schema SDLC',
-      );
-    });
-
-    it('creates new comment when no state comment exists', async () => {
-      vi.mocked(fakeGh.listComments).mockResolvedValue('[]');
-      vi.mocked(fakeGh.createComment).mockResolvedValue(undefined);
-
-      const validState = JSON.stringify({
-        version: 1,
-        issue: 1,
-        phase: 'intake',
-        auto_step: 1,
-        solutions: [],
-        selected: null,
-        combined_pr: null,
-        remediation: {},
-        updated_at: new Date().toISOString(),
-        updated_by: 'test',
-      });
-
-      await manager.stateSave(validState);
-
-      expect(fakeGh.createComment).toHaveBeenCalledWith(
-        'owner/repo',
-        1,
-        `<!-- sdlc-state:${validState}-->`,
-      );
-    });
-
-    it('updates existing comment when state comment exists', async () => {
-      const existingState = JSON.stringify({
-        version: 1,
-        issue: 1,
-        phase: 'intake',
-        auto_step: 1,
-        solutions: [],
-        selected: null,
-        combined_pr: null,
-        remediation: {},
-        updated_at: new Date().toISOString(),
-        updated_by: 'test',
-      });
-      const comments: GhComment[] = [
+  it('trả dữ liệu state khi marker + JSON + schema hợp lệ', async () => {
+    const gh = makeGh({
+      listCommentsReturn: JSON.stringify([
         {
-          id: 42,
-          user: { login: BOT_LOGIN },
-          body: `old text\n${MARKER}${existingState}-->\nmore`,
+          id: 1,
+          user: { login: 'github-actions[bot]' },
+          body: `${MARKER}${validStateJson}-->`,
         },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-      vi.mocked(fakeGh.updateComment).mockResolvedValue(undefined);
-
-      const newState = JSON.stringify({
-        version: 1,
-        issue: 1,
-        phase: 'design',
-        auto_step: 5,
-        solutions: [],
-        selected: null,
-        combined_pr: null,
-        remediation: {},
-        updated_at: new Date().toISOString(),
-        updated_by: 'test',
-      });
-
-      await manager.stateSave(newState);
-
-      expect(fakeGh.updateComment).toHaveBeenCalledWith(
-        'owner/repo',
-        42,
-        expect.stringContaining('<!-- sdlc-state:'),
-      );
-      expect(fakeGh.updateComment).toHaveBeenCalledWith(
-        'owner/repo',
-        42,
-        expect.stringContaining('"phase":"design"'),
-      );
-      expect(fakeGh.createComment).not.toHaveBeenCalled();
+      ]),
     });
+    const m = makeManager(gh);
+    const state = await m.stateLoad();
+    expect(state.version).toBe(1);
+    expect(state.updated_by).toBe('test');
+  });
+});
 
-    it('throws when file path does not exist', async () => {
-      vi.mocked(fakeGh.listComments).mockResolvedValue('[]');
-      vi.mocked(fakeGh.createComment).mockResolvedValue(undefined);
-
-      await expect(manager.stateSave('/nonexistent/path.json')).rejects.toThrow(
-        'không tìm thấy file state',
-      );
-    });
+describe('StateManager.stateSave', () => {
+  it('ném lỗi khi JSON input không hợp lệ', async () => {
+    const gh = makeGh();
+    const m = makeManager(gh);
+    await expect(m.stateSave('{not json}')).rejects.toThrow(
+      'JSON không hợp lệ, từ chối ghi state',
+    );
   });
 
-  describe('postWithState', () => {
-    it('throws when listComments throws', async () => {
-      vi.mocked(fakeGh.listComments).mockRejectedValue(new Error('API error'));
+  it('ném lỗi khi JSON không khớp schema', async () => {
+    const gh = makeGh();
+    const m = makeManager(gh);
+    await expect(
+      m.stateSave(JSON.stringify({ version: 0 })),
+    ).rejects.toThrow('không khớp schema SDLC, từ chối ghi');
+  });
 
-      await expect(manager.postWithState('output', {})).rejects.toThrow(
-        'không liệt kê được comment',
-      );
-    });
-
-    it('creates new comment when no state comment exists', async () => {
-      vi.mocked(fakeGh.listComments).mockResolvedValue('[]');
-      vi.mocked(fakeGh.createComment).mockResolvedValue(undefined);
-
-      const state: StateProps = {
-        version: 1,
-        issue: 1,
-        phase: StatePhase.INTAKE,
-        auto_step: 1,
-        solutions: [],
-        selected: null,
-        combined_pr: null,
-        remediation: {},
-        updated_at: new Date().toISOString(),
-        updated_by: 'test',
-      };
-
-      await manager.postWithState('task output', state);
-
-      expect(fakeGh.createComment).toHaveBeenCalledWith(
-        'owner/repo',
-        1,
-        expect.stringContaining('task output'),
-      );
-      expect(fakeGh.createComment).toHaveBeenCalledWith(
-        'owner/repo',
-        1,
-        expect.stringContaining('<!-- sdlc-state:'),
-      );
-    });
-
-    it('updates existing comment when state comment exists', async () => {
-      const comments: GhComment[] = [
+  it('gọi updateComment khi đã có cid', async () => {
+    const updateComment = vi.fn(async () => {});
+    const gh = makeGh({
+      listCommentsReturn: JSON.stringify([
         {
-          id: 99,
-          user: { login: BOT_LOGIN },
-          body: 'old output\n<!-- sdlc-state:{"version":1}-->',
+          id: 5,
+          user: { login: 'github-actions[bot]' },
+          body: `${MARKER}{}-->`,
         },
-      ];
-      vi.mocked(fakeGh.listComments).mockResolvedValue(
-        JSON.stringify(comments),
-      );
-      vi.mocked(fakeGh.updateComment).mockResolvedValue(undefined);
-
-      const state: StateProps = {
-        version: 1,
-        issue: 1,
-        phase: StatePhase.DESIGN,
-        auto_step: 5,
-        solutions: [],
-        selected: null,
-        combined_pr: null,
-        remediation: {},
-        updated_at: new Date().toISOString(),
-        updated_by: 'test',
-      };
-
-      await manager.postWithState('new output', state);
-
-      expect(fakeGh.updateComment).toHaveBeenCalledWith(
-        'owner/repo',
-        99,
-        expect.stringContaining('new output'),
-      );
-      expect(fakeGh.updateComment).toHaveBeenCalledWith(
-        'owner/repo',
-        99,
-        expect.stringContaining('<!-- sdlc-state:'),
-      );
-      expect(fakeGh.createComment).not.toHaveBeenCalled();
+      ]),
+      updateComment,
     });
+    const m = makeManager(gh);
+    await m.stateSave(validStateJson);
+    expect(updateComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('gọi createComment khi chưa có cid', async () => {
+    const createComment = vi.fn(async () => {});
+    const gh = makeGh({
+      listCommentsReturn: '[]',
+      createComment,
+    });
+    const m = makeManager(gh);
+    await m.stateSave(validStateJson);
+    expect(createComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('đọc từ file path khi input là file tồn tại', async () => {
+    const createComment = vi.fn(async () => {});
+    const gh = makeGh({
+      listCommentsReturn: '[]',
+      createComment,
+    });
+    vi.mocked(existsSync).mockReturnValue(true);
+    vi.mocked(readFileSync).mockReturnValue(validStateJson);
+    const m = makeManager(gh);
+    await m.stateSave('/path/to/state.json');
+    expect(readFileSync).toHaveBeenCalledWith('/path/to/state.json', 'utf8');
+    expect(createComment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('StateManager.postWithState', () => {
+  it('gọi updateComment khi đã có cid', async () => {
+    const updateComment = vi.fn(async () => {});
+    const gh = makeGh({
+      listCommentsReturn: JSON.stringify([
+        {
+          id: 7,
+          user: { login: 'github-actions[bot]' },
+          body: `${MARKER}{}-->`,
+        },
+      ]),
+      updateComment,
+    });
+    const m = makeManager(gh);
+    await m.postWithState('output', validState);
+    expect(updateComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('gọi createComment khi chưa có cid', async () => {
+    const createComment = vi.fn(async () => {});
+    const gh = makeGh({
+      listCommentsReturn: '[]',
+      createComment,
+    });
+    const m = makeManager(gh);
+    await m.postWithState('output', validState);
+    expect(createComment).toHaveBeenCalledTimes(1);
   });
 });

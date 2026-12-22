@@ -79,4 +79,56 @@ describe('HttpRetryExecutor', () => {
       () => new HttpRetryExecutor({ maxAttempts: 3, baseSeconds: -1 }),
     ).toThrow();
   });
+
+  it('maxAttempts=1, mã retryable → fail ngay sau 1 lần, không retry', async () => {
+    const cmd = vi.fn().mockResolvedValue('500');
+    const executor = new HttpRetryExecutor(
+      { maxAttempts: 1, baseSeconds: 1 },
+      zeroScheduler,
+    );
+    const result = await executor.execute(cmd);
+    expect(result.isSuccess()).toBe(false);
+    expect(result.attempts).toBe(1);
+    expect(result.lastHttpCode).toBe('500');
+    expect(cmd).toHaveBeenCalledTimes(1);
+  });
+
+  it('mã 3xx không retryable và không 2xx => fail ngay', async () => {
+    const cmd = vi.fn().mockResolvedValue('301');
+    const executor = new HttpRetryExecutor(
+      { maxAttempts: 3, baseSeconds: 1 },
+      zeroScheduler,
+    );
+    const result = await executor.execute(cmd);
+    expect(result.isSuccess()).toBe(false);
+    expect(result.attempts).toBe(1);
+    expect(result.lastHttpCode).toBe('301');
+    expect(cmd).toHaveBeenCalledTimes(1);
+  });
+
+  it('mã 5xx retryable hết số lần thử => fail, attempts=maxAttempts', async () => {
+    const cmd = vi.fn().mockResolvedValue('503');
+    const executor = new HttpRetryExecutor(
+      { maxAttempts: 2, baseSeconds: 1 },
+      zeroScheduler,
+    );
+    const result = await executor.execute(cmd);
+    expect(result.isSuccess()).toBe(false);
+    expect(result.attempts).toBe(2);
+    expect(result.lastHttpCode).toBe('503');
+    expect(cmd).toHaveBeenCalledTimes(2);
+  });
+
+  it('mã 2xx thử thứ 2 sau 429 lần đầu', async () => {
+    const cmd = vi.fn().mockResolvedValueOnce('429').mockResolvedValue('201');
+    const executor = new HttpRetryExecutor(
+      { maxAttempts: 3, baseSeconds: 1 },
+      zeroScheduler,
+    );
+    const result = await executor.execute(cmd);
+    expect(result.isSuccess()).toBe(true);
+    expect(result.attempts).toBe(2);
+    expect(result.lastHttpCode).toBe('201');
+    expect(cmd).toHaveBeenCalledTimes(2);
+  });
 });
