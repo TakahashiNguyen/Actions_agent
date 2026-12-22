@@ -9,6 +9,11 @@ const fsMocks = vi.hoisted(() => ({
   rm: vi.fn(),
   mkdir: vi.fn(),
   cp: vi.fn(),
+  promises: {
+    readdir: vi.fn().mockResolvedValue([]),
+    readlink: vi.fn().mockResolvedValue(''),
+    stat: vi.fn().mockResolvedValue({ isDirectory: () => false }),
+  },
 }));
 
 vi.mock('fs', () => ({
@@ -21,6 +26,9 @@ vi.mock('fs', () => ({
     rm: fsMocks.rm,
     mkdir: fsMocks.mkdir,
     cp: fsMocks.cp,
+    readdir: fsMocks.promises.readdir,
+    readlink: fsMocks.promises.readlink,
+    stat: fsMocks.promises.stat,
   },
 }));
 
@@ -111,6 +119,9 @@ beforeEach(() => {
   process.env = { ...origEnv };
   process.env.GITHUB_REPOSITORY = 'owner/repo';
   process.env.GITHUB_OUTPUT = '/tmp/fake-output';
+  fsMocks.promises.readdir.mockResolvedValue([]);
+  fsMocks.promises.readlink.mockResolvedValue('');
+  fsMocks.promises.stat.mockResolvedValue({ isDirectory: () => false });
   delete process.env.SDLC_ISSUE_NUMBER;
 });
 

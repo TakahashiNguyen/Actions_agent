@@ -10,8 +10,17 @@ const fsMocks = vi.hoisted(() => ({
     rm: vi.fn().mockResolvedValue(undefined),
     mkdir: vi.fn().mockResolvedValue(undefined),
     cp: vi.fn().mockResolvedValue(undefined),
+    readdir: vi.fn().mockResolvedValue([]),
+    readlink: vi.fn().mockResolvedValue(''),
+    stat: vi.fn().mockResolvedValue({ isDirectory: () => false }),
   },
 }));
+
+const dirEntry = {
+  name: 'some-pkg',
+  isSymbolicLink: () => false,
+  isDirectory: () => false,
+} as unknown as import('fs').Dirent;
 
 vi.mock('fs', () => {
   const { appendFileSync, readdirSync, promises } = fsMocks;
@@ -145,6 +154,7 @@ beforeEach(() => {
   fsMocks.promises.rm.mockResolvedValue(undefined);
   fsMocks.promises.mkdir.mockResolvedValue(undefined);
   fsMocks.promises.cp.mockResolvedValue(undefined);
+  fsMocks.promises.readdir.mockResolvedValue([]);
   mocks.gitRaw.mockResolvedValue('');
   mocks.gitRevparse.mockRejectedValue(new Error('no merge head'));
 });

@@ -51,6 +51,33 @@ function setOutput(name: string, value: string): void {
   }
 }
 
+/**
+ * Duyệt toàn bộ cây thư mục đã copy, thay mọi symlink còn sót lại (do pnpm tạo
+ * symlink lồng bên trong package folder) bằng bản copy thật của mục tiêu.
+ * Tránh ERR_MODULE_NOT_FOUND đối với transitive dep (ví dụ @octokit/core)
+ * khi artifact được giải nén trên runner không có .pnpm store.
+ */
+async function materializeSymlinks(dir: string): Promise<void> {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      const target = await fs.promises.readlink(full);
+      const abs = path.resolve(dir, target);
+      const stat = await fs.promises.stat(abs);
+      await fs.promises.rm(full, { recursive: true, force: true });
+      if (stat.isDirectory()) {
+        await fs.promises.cp(abs, full, { recursive: true });
+        await materializeSymlinks(full);
+      } else {
+        await fs.promises.cp(abs, full);
+      }
+    } else if (entry.isDirectory()) {
+      await materializeSymlinks(full);
+    }
+  }
+}
+
 export class JobCommands extends CliCommands {
   /** Job build: stage dist + node_modules thành 1 thư mục cho upload-artifact. */
   async stageArtifact(): Promise<void> {
@@ -70,6 +97,9 @@ export class JobCommands extends CliCommands {
       path.join(stage, 'node_modules'),
       { recursive: true, dereference: true },
     );
+    // Materialize mọi symlink còn sót lại bên trong package folder (pnpm tạo
+    // symlink lồng cho transitive dep) để artifact chạy độc lập.
+    await materializeSymlinks(path.join(stage, 'node_modules'));
     console.log(`::notice::Đã stage runtime artifact vào ${stage}.`);
   }
 
