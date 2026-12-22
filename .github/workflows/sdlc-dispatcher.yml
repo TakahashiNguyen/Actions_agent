@@ -27,10 +27,9 @@ permissions:
 
 env:
   SDLC_ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-  # Artifact upload nội dung dist/ (toplevel) + node_modules/; sau khi download
-  # vào .github/workflow-src thì entry point nằm tại .github/workflow-src/cli.js
-  # và runtime deps tại .github/workflow-src/node_modules.
-  CLI: .github/workflow-src/cli.js
+  # Artifact chứa cli.bundle.js ở root, được download vào .github/workflow-src.
+  # Bundle tự chứa dependencies nên các job chỉ cần chạy node "${CLI}" <command>.
+  CLI: .github/workflow-src/cli.bundle.js
   # PR number dùng cho protected-paths (nếu chạy trên PR).
   PR_NUMBER: ${{ github.event.pull_request.number || '' }}
 
@@ -68,27 +67,15 @@ jobs:
         working-directory: .github/workflow-src
         run: pnpm run format:check
 
-      - name: Compile (tsc -> dist)
+      - name: Compile + bundle (rollup -> dist/cli.bundle.js)
         working-directory: .github/workflow-src
         run: pnpm run build
 
-      - name: Prune dev deps (giữ runtime node_modules)
-        working-directory: .github/workflow-src
-        run: pnpm prune --prod
-
-      - name: Stage runtime artifact (dist + node_modules nested)
-        # Stage bằng entrypoint đã compile (dist/cli.js), không phải .github/workflow-src/cli.js
-        # (file top-level không tồn tại sau build -> job build fail exit 2).
-        run: node .github/workflow-src/dist/cli.js stage-artifact
-
-      - name: Upload compiled CLI artifact
+      - name: Upload CLI bundle artifact
         uses: actions/upload-artifact@v7
         with:
           name: sdlc-dist
-          path: .github/workflow-src/.runtime
-          # .runtime là thư mục ẩn (leading dot); upload-artifact mặc định bỏ qua
-          # file/thư mục ẩn -> không upload gì, downstream "Artifact not found".
-          include-hidden-files: true
+          path: .github/workflow-src/dist/cli.bundle.js
 
   # ---- 1. Parse: issue number + command + quyền write (chống bot) ----
   parse:

@@ -1,7 +1,7 @@
 name: Workflow-Source CI
 
 # Chạy khi thay đổi nguồn TypeScript (không cần chạy lại toàn bộ dispatcher).
-# 4 bước: type-check (tsc), lint (eslint), format (prettier), build (tsc -> dist).
+# Type-check, lint, format, test, build bundle và smoke-test CLI.
 on:
   pull_request:
     paths:
@@ -60,10 +60,5 @@ jobs:
           path: .github/workflow-src/coverage
           retention-days: 14
 
-      - name: Self-checks
-        run: |
-          set -euo pipefail
-          cd .github/workflow-src/dist
-          for m in state commands claude_setup claude_invoke retry; do
-            node scripts/$m/self_check.js
-          done
+      - name: Smoke-test bundled CLI
+        run: node .github/workflow-src/dist/cli.bundle.js notify
