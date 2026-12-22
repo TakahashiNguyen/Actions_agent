@@ -97,7 +97,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
           path: .github/workflow-src
@@ -126,7 +126,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
           path: .github/workflow-src
@@ -155,7 +155,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
           path: .github/workflow-src
@@ -182,7 +182,7 @@ jobs:
       ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
           path: .github/workflow-src
@@ -223,7 +223,7 @@ jobs:
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
       SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
           path: .github/workflow-src
@@ -257,7 +257,7 @@ jobs:
       SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
       SOLUTIONS_RESULT: ${{ needs.solutions.result }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
           path: .github/workflow-src
@@ -297,7 +297,7 @@ jobs:
       ISSUE_BODY: ${{ github.event.issue.body || '' }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
           path: .github/workflow-src
