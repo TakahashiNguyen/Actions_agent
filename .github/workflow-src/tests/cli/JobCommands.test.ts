@@ -42,6 +42,7 @@ const mocks = vi.hoisted(() => ({
   gitRevparse: vi.fn().mockRejectedValue(new Error('no merge head')),
   gitFetch: vi.fn().mockResolvedValue(undefined),
   gitCheckout: vi.fn().mockResolvedValue(undefined),
+  gitPush: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@octokit/rest', () => {
@@ -117,7 +118,8 @@ vi.mock('../../src/scripts/state', async importOriginal => {
 });
 
 vi.mock('simple-git', () => {
-  const { gitAddConfig, gitRaw, gitRevparse, gitFetch, gitCheckout } = mocks;
+  const { gitAddConfig, gitRaw, gitRevparse, gitFetch, gitCheckout, gitPush } =
+    mocks;
   return {
     simpleGit: vi.fn(() => ({
       addConfig: gitAddConfig,
@@ -126,6 +128,7 @@ vi.mock('simple-git', () => {
       merge: vi.fn().mockResolvedValue(undefined),
       fetch: gitFetch,
       checkout: gitCheckout,
+      push: gitPush,
     })),
   };
 });
@@ -388,11 +391,18 @@ describe('JobCommands.intake', () => {
     });
     // git fetch and checkout for integration branch
     expect(mocks.gitFetch).toHaveBeenCalledWith('origin', 'main');
-    expect(mocks.gitCheckout).toHaveBeenCalledWith(['-B', 'issue-1/integration', 'origin/main']);
+    expect(mocks.gitCheckout).toHaveBeenCalledWith([
+      '-B',
+      'issue-1/integration',
+      'origin/main',
+    ]);
+    expect(mocks.gitPush).toHaveBeenCalledWith('origin', 'issue-1/integration');
     // notice logged
     expect(log).toHaveBeenCalledWith(expect.stringContaining('::notice::'));
     expect(log).toHaveBeenCalledWith(expect.stringContaining('sdlc:intake'));
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('issue-1/integration'));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('issue-1/integration'),
+    );
     expect(write).toHaveBeenCalledWith('phân tích issue\n');
   });
 });

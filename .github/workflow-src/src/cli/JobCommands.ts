@@ -312,7 +312,7 @@ export class JobCommands extends CliCommands {
     process.stdout.write(`${output}\n`);
   }
 
-  /** Tạo/cập nhật nhánh tích hợp issue-<issue>/integration từ default branch (không push). */
+  /** Tạo/cập nhật nhánh tích hợp issue-<issue>/integration từ default branch và push lên remote. */
   private async createIntegrationBranch(
     issue: number,
     branch: string,
@@ -326,6 +326,7 @@ export class JobCommands extends CliCommands {
     );
     await git.fetch('origin', defaultBranch);
     await git.checkout(['-B', branch, `origin/${defaultBranch}`]);
+    await git.push('origin', branch);
     console.log(
       `::notice::Đã tạo nhánh tích hợp ${branch} từ ${defaultBranch} cho issue #${issue}.`,
     );
