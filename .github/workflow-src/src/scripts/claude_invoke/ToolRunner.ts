@@ -169,7 +169,15 @@ export function isProtectedPath(filePath: string): boolean {
   return /^\.github\//.test(norm) || /^sdlc\.config\.yml$/.test(norm);
 }
 
-async function writeFileTool(args: Record<string, unknown>): Promise<string> {
+/**
+ * write_file chỉ được ghi trong tập path được phép (nếu truyền allowedPaths).
+ * Dùng để gỡ conflict: Claude chỉ được sửa ĐÚNG các file conflicted (Q7),
+ * không thể viết đè nội dung integration hoặc file khác.
+ */
+async function writeFileTool(
+  args: Record<string, unknown>,
+  allowedPaths?: Set<string>,
+): Promise<string> {
   function required(key: 'path' | 'content'): string {
     const value = args[key];
     if (typeof value !== 'string') {
@@ -188,6 +196,11 @@ async function writeFileTool(args: Record<string, unknown>): Promise<string> {
   const norm = resolved.slice(cwd.length + 1);
   if (isProtectedPath(norm)) {
     throw new Error(`write_file cấm ghi protected path: '${norm}'.`);
+  }
+  if (allowedPaths !== undefined && !allowedPaths.has(norm)) {
+    throw new Error(
+      `write_file cấm ghi file không trong danh sách conflict: '${norm}'.`,
+    );
   }
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
   fs.writeFileSync(resolved, content);

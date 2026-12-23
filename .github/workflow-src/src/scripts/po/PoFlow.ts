@@ -107,7 +107,7 @@ export class PoFlow {
 
   static async run(self: CliCommands, input: PoRoundInput): Promise<void> {
     const flow = new PoFlow({
-      Octokit: toOctokitLike(self.octokit),
+      Octokit: PoFlow.toOctokitLike(self.octokit),
       isWriteUser: user => self.commands.isWriteUser(user).catch(() => false),
       invokeRole: (role, text) => self.invokeRole(role, text),
       stateLoad: issue => self.store.stateLoad(issue),
@@ -131,6 +131,25 @@ export class PoFlow {
     }
     if (!PoComment.hasPoCommand(input.body)) {
       console.log('::notice::Comment không chứa lệnh /po hợp lệ, bỏ qua.');
+      return;
+    }
+    // Q3/Q8 gate: chỉ cho phép /po khi issue đã qua intake (có label sdlc:intake).
+    const hasIntakeLabel = await flow.hasLabel(input.issue, 'sdlc:intake');
+    if (!hasIntakeLabel) {
+      await flow.createComment(
+        input.issue,
+        process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '',
+        process.env.GITHUB_REPOSITORY?.split('/')[1] ?? '',
+        [
+          `⛔ **/po bị chặn**: issue #${input.issue} chưa có label \`sdlc:intake\`. ` +
+            `Việc chạy /po chỉ được phép sau khi role Intake gắn label này.`,
+          PoComment.BOT_MARKER,
+        ].join('\n\n'),
+      );
+      console.log(
+        '::notice::/po chặn: thiếu label sdlc:intake cho issue #%s.',
+        input.issue,
+      );
       return;
     }
     await flow.feedbackRound(input);
@@ -568,37 +587,33 @@ export class PoFlow {
       return null;
     }
   }
-}
-
-/**
- * Adapter Octokit thật → PoFlowDeps: bind phương thức giữ đúng type của
- * PoFlowDeps (không cast).
- */
-function toOctokitLike(octokit: CliCommands['octokit']): PoFlowDeps['Octokit'] {
-  const pulls = octokit.rest.pulls;
-  const issues = octokit.rest.issues;
-  return {
-    rest: {
-      pulls: {
-        create: input => pulls.create(input),
-        merge: input => pulls.merge(input),
+  /** Adapter Octokit thật → PoFlowDeps: bind phương thức giữ đúng type của PoFlowDeps (không cast). */
+  static toOctokitLike(octokit: CliCommands['octokit']): PoFlowDeps['Octokit'] {
+    const pulls = octokit.rest.pulls;
+    const issues = octokit.rest.issues;
+    return {
+      rest: {
+        pulls: {
+          create: input => pulls.create(input),
+          merge: input => pulls.merge(input),
+        },
+        issues: {
+          listLabelsOnIssue: input => issues.listLabelsOnIssue(input),
+          addLabels: input => issues.addLabels(input),
+          removeLabel: input => issues.removeLabel(input),
+          createComment: input => issues.createComment(input),
+          listComments: input => issues.listComments(input),
+        },
       },
-      issues: {
-        listLabelsOnIssue: input => issues.listLabelsOnIssue(input),
-        addLabels: input => issues.addLabels(input),
-        removeLabel: input => issues.removeLabel(input),
-        createComment: input => issues.createComment(input),
-        listComments: input => issues.listComments(input),
-      },
-    },
-  };
-}
-
-/** `jarPath` env: CI tải plantuml.jar; fail-closed khi thiếu. */
-export function plantUmlJar(): string {
-  const fromEnv = process.env.PLANTUML_JAR ?? '';
-  if (fromEnv !== '' && existsSync(fromEnv)) {
-    return fromEnv;
+    };
   }
-  return '';
+
+  /** Trả về đường dẫn jar PlantUML từ env, hoặc rỗng nếu thiếu/not-ready. */
+  static plantUmlJar(): string {
+    const fromEnv = process.env.PLANTUML_JAR ?? '';
+    if (fromEnv !== '' && existsSync(fromEnv)) {
+      return fromEnv;
+    }
+    return '';
+  }
 }

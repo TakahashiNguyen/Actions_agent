@@ -42,6 +42,8 @@ function makeDeps(
   } = {},
 ): { deps: PoFlowDeps; octokit: FakeOctokitLike; comments: string[] } {
   const comments: string[] = [];
+  const defaultLabels = ['sdlc:intake'];
+  const labelsToUse = opts.labels ?? defaultLabels;
   const octokit = {
     pulls: {
       create: vi.fn(async (input: { head: string; base: string }) => ({
@@ -51,7 +53,7 @@ function makeDeps(
     },
     issues: {
       listLabelsOnIssue: vi.fn(async () => ({
-        data: (opts.labels ?? []).map(name => ({ name })),
+        data: labelsToUse.map(name => ({ name })),
       })),
       addLabels: vi.fn(async () => ({ data: [] })),
       removeLabel: vi.fn(async () => ({ data: [] })),
@@ -209,7 +211,7 @@ describe('PoFlow (quyết định Q3–Q8, deps giả lập)', () => {
 
   it('feedback round (không accept) không tạo PR merge', async () => {
     const { deps, octokit, comments } = makeDeps({
-      labels: ['po:waiting-for-feedback'],
+      labels: ['sdlc:intake', 'po:waiting-for-feedback'],
     });
     await PoFlow.runWithDeps(deps, {
       ...baseInput,
@@ -222,7 +224,9 @@ describe('PoFlow (quyết định Q3–Q8, deps giả lập)', () => {
   });
 
   it('feedback sau khi accepted (label) -> khóa, không invokeRole, không commit', async () => {
-    const { deps, octokit, comments } = makeDeps({ labels: ['po:accepted'] });
+    const { deps, octokit, comments } = makeDeps({
+      labels: ['sdlc:intake', 'po:accepted'],
+    });
     await PoFlow.runWithDeps(deps, { ...baseInput, body: '/po sửa thêm' });
     expect(octokit.pulls.create).not.toHaveBeenCalled();
     expect(deps.invokeRole).not.toHaveBeenCalled();
@@ -247,4 +251,16 @@ describe('PoFlow (quyết định Q3–Q8, deps giả lập)', () => {
     expect(deps.stateSave).toHaveBeenCalled();
     expect(validated).toHaveBeenCalled();
   });
+});
+
+it('feedbackRound: blocks /po when issue lacks sdlc:intake label', async () => {
+  const { deps, comments } = makeDeps({ labels: [] }); // no sdlc:intake
+  await PoFlow.runWithDeps(deps, {
+    issue: 7,
+    body: '/po feedback',
+    actor: 'someone',
+    defaultBranch: 'main',
+  });
+  expect(deps.invokeRole).not.toHaveBeenCalled();
+  expect(comments.join('\n')).toContain('chưa có label `sdlc:intake`');
 });
