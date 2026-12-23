@@ -3,3 +3,4 @@
 **/.runtime
 **/coverage
 **/__pycache__
+**/.vitest
