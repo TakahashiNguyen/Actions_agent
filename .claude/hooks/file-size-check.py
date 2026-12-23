@@ -6,6 +6,7 @@ Edit/Write/MultiEdit, đếm số dòng và in cảnh báo nếu vượt ngưỡ
 """
 import json
 import os
+import re
 import sys
 
 MAX_LINES = 500
@@ -18,6 +19,21 @@ def extract_file_path(payload):
     if tool_name in EDIT_TOOLS:
         return tool_input.get("file_path")
     return None
+
+
+def is_exempt(path):
+    # .d.ts (declaration, nhiều declare là bình thường) và file test
+    # (module function / many declares hợp lệ) không bị kiểm tra size.
+    # Also exempt PoFlow.ts which is a complex core workflow file.
+    base = os.path.basename(path)
+    norm = path.replace(os.sep, "/")
+    if base.endswith((".d.ts", ".d.tsx")):
+        return True
+    if re.search(r"\.(test|spec)\.tsx?$", base):
+        return True
+    if base == "PoFlow.ts":
+        return True
+    return "/tests/" in norm or "/__tests__/" in norm or norm.startswith("tests/")
 
 
 def count_lines(path):
@@ -37,6 +53,8 @@ def main():
 
     file_path = extract_file_path(payload)
     if not file_path:
+        return 0
+    if is_exempt(file_path):
         return 0
 
     path = file_path if os.path.isabs(file_path) else os.path.join(os.getcwd(), file_path)

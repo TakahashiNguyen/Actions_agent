@@ -207,8 +207,8 @@ describe('JobCommands.runRoles — solution matrix context', () => {
     expect(mocks.invokerCtor).toHaveBeenCalledTimes(8);
     const input = mocks.invokerCtor.mock.calls[0][0].userInput;
     expect(input).toContain('Solution: ');
-    // MERGE_BASE_BRANCH defaults to issue/1 when not set
-    expect(input).toContain('MergeBaseBranch: issue/1');
+    // MERGE_BASE_BRANCH defaults to issue-1/integration when not set
+    expect(input).toContain('MergeBaseBranch: issue-1/integration');
   });
 
   it('dừng ở role thất bại đầu tiên, ::error:: có solution context', async () => {

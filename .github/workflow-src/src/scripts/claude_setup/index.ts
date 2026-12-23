@@ -13,8 +13,8 @@ export { SkillChecker } from './SkillChecker';
 export type { SkillCheckerProps, SkillCheckResult } from './SkillChecker';
 export { SetupResult } from './SetupResult';
 export type { SetupResultProps } from './SetupResult';
-export { ClaudeSetupOrchestrator } from './ClaudeSetupOrchestrator';
 export type { ClaudeSetupOrchestratorProps } from './ClaudeSetupOrchestrator';
+export { ClaudeSetupOrchestrator } from './ClaudeSetupOrchestrator';
 
 if (require.main === module) {
   const role = process.argv[2];

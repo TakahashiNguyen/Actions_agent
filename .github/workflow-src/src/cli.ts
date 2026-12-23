@@ -1,8 +1,4 @@
-import {
-  initialPhaseState,
-  requireFlag,
-  requireIntFlag,
-} from './cli/CliCommands';
+import { CliCommands } from './cli/CliCommands';
 import { JobCommands } from './cli/JobCommands';
 import { ConfigReader } from './scripts/claude_invoke';
 import type { StateProps } from './scripts/state';
@@ -90,9 +86,12 @@ export class SdlcCli extends JobCommands {
       case 'notify':
         await this.notify();
         break;
+      case 'po-run':
+        await this.poRun();
+        break;
       default:
         console.error(
-          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify>',
+          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify|po-run>',
         );
         process.exitCode = 2;
     }
@@ -107,7 +106,7 @@ export class SdlcCli extends JobCommands {
    * và được invoke với toàn bộ argument đó.
    */
   private async handleCommand(argv: string[]): Promise<void> {
-    const issue = requireIntFlag(argv, '--issue');
+    const issue = CliCommands.requireIntFlag(argv, '--issue');
     const { type, command, body } = await this.latestUserCommand(issue);
     switch (type) {
       case '/po':
@@ -155,13 +154,17 @@ export class SdlcCli extends JobCommands {
    * conflict).
    */
   private async stateIncrementRemediation(argv: string[]): Promise<void> {
-    const key = requireFlag(argv, '--key');
+    const key = CliCommands.requireFlag(argv, '--key');
     const issue = this.requireIssue(argv);
     let state: StateProps;
     try {
       state = await this.store.stateLoad(issue);
     } catch {
-      state = initialPhaseState(issue, StatePhase.INTAKE, 'combine-job');
+      state = CliCommands.initialPhaseState(
+        issue,
+        StatePhase.INTAKE,
+        'combine-job',
+      );
     }
     const current = Number(state.remediation[key] ?? 0);
     state.remediation[key] = Number.isInteger(current) ? current + 1 : 1;
@@ -172,19 +175,17 @@ export class SdlcCli extends JobCommands {
   }
 
   /**
-   * Lệnh /merge: tạo PR từ nhánh issue/<issue> vào base branch
+   * Lệnh /merge: tạo PR từ nhánh issue-<issue>/integration vào base branch
    * (merge_base_branch trong config, hoặc default_branch của repo), đóng các
    * solution PR liên quan, cập nhật state (marker ẩn trên comment).
    * KHÔNG auto-merge.
    */
   private async merge(argv: string[]): Promise<void> {
-    const issue = requireIntFlag(argv, '--issue');
+    const issue = CliCommands.requireIntFlag(argv, '--issue');
     const [owner, repo] = this.splitRepository();
 
-    // shortcut: state giờ chỉ là marker trên comment (không còn tạo nhánh
-    // issue/<n>), nên head branch PR là nhánh tích lũy code inline; tách thành
-    // nhánh tích lũy code thì đổi nơi này.
-    const headBranch = `issue/${issue}`;
+    // Head branch = nhánh tích hợp issue-<n>/integration (Q1 contract).
+    const headBranch = `issue-${issue}/integration`;
 
     // Base branch: config override, không thì default_branch của repo.
     const configured = ConfigReader.getMergeBaseBranch();
@@ -202,7 +203,7 @@ export class SdlcCli extends JobCommands {
     try {
       state = await this.store.stateLoad(issue);
     } catch {
-      state = initialPhaseState(issue, StatePhase.INTAKE, 'merge');
+      state = CliCommands.initialPhaseState(issue, StatePhase.INTAKE, 'merge');
     }
 
     // Đóng các solution PR liên quan (tránh đóng PR merge nếu trùng số).
@@ -265,19 +266,19 @@ export class SdlcCli extends JobCommands {
     await this.store.stateSave(JSON.stringify(state), issue);
 
     console.log(
-      `::notice::Đã tạo PR #${prNumber} từ \`issue/${issue}\` vào \`${baseBranch}\` cho issue #${issue}.`,
+      `::notice::Đã tạo PR #${prNumber} từ \`issue-${issue}/integration\` vào \`${baseBranch}\` cho issue #${issue}.`,
     );
     console.log(JSON.stringify(state));
   }
-}
 
-async function runCli(): Promise<void> {
-  const cli = new SdlcCli();
-  await cli.main(process.argv.slice(2));
+  public static async runCli(): Promise<void> {
+    const cli = new SdlcCli();
+    await cli.main(process.argv.slice(2));
+  }
 }
 
 if (require.main === module) {
-  runCli().catch((err: unknown) => {
+  SdlcCli.runCli().catch((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`::error::${message}`);
     process.exit(1);

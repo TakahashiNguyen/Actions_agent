@@ -12,8 +12,4 @@ describe('CommandHelpRenderer', () => {
     expect(out).toContain('/help');
     expect(out).toContain('Danh sách lệnh SDLC');
   });
-
-  it('render trả chuỗi không rỗng', () => {
-    expect(renderer.render().length).toBeGreaterThan(0);
-  });
 });

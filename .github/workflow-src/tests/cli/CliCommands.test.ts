@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  CliCommands,
-  initialPhaseState,
-  readFlag,
-  requireFlag,
-  requireIntFlag,
-} from '../../src/cli/CliCommands';
+import { CliCommands } from '../../src/cli/CliCommands';
 import { StateManager } from '../../src/scripts/state';
 
 const fsMocks = vi.hoisted(() => ({
@@ -108,36 +102,42 @@ afterEach(() => {
 
 describe('flag helpers', () => {
   it('readFlag: có flag thì trả giá trị sau flag', () => {
-    expect(readFlag(['node', 'cli', '--issue', '42'], '--issue')).toBe('42');
-    expect(readFlag(['node', 'cli', '--nope', 'x'], '--issue')).toBeUndefined();
+    expect(
+      CliCommands.readFlag(['node', 'cli', '--issue', '42'], '--issue'),
+    ).toBe('42');
+    expect(
+      CliCommands.readFlag(['node', 'cli', '--nope', 'x'], '--issue'),
+    ).toBeUndefined();
   });
 
   it('requireFlag: thiếu flag ném lỗi', () => {
-    expect(requireFlag(['node', 'cli', '--issue', '42'], '--issue')).toBe('42');
-    expect(() => requireFlag(['node', 'cli'], '--issue')).toThrow(
+    expect(
+      CliCommands.requireFlag(['node', 'cli', '--issue', '42'], '--issue'),
+    ).toBe('42');
+    expect(() => CliCommands.requireFlag(['node', 'cli'], '--issue')).toThrow(
       'Lỗi: thiếu tham số --issue',
     );
   });
 
   it('requireIntFlag: giá trị không phải int dương ném lỗi', () => {
-    expect(requireIntFlag(['node', 'cli', '--issue', '42'], '--issue')).toBe(
-      42,
-    );
+    expect(
+      CliCommands.requireIntFlag(['node', 'cli', '--issue', '42'], '--issue'),
+    ).toBe(42);
     expect(() =>
-      requireIntFlag(['node', 'cli', '--issue', '0'], '--issue'),
+      CliCommands.requireIntFlag(['node', 'cli', '--issue', '0'], '--issue'),
     ).toThrow();
     expect(() =>
-      requireIntFlag(['node', 'cli', '--issue', 'abc'], '--issue'),
+      CliCommands.requireIntFlag(['node', 'cli', '--issue', 'abc'], '--issue'),
     ).toThrow();
     expect(() =>
-      requireIntFlag(['node', 'cli', '--issue', '-3'], '--issue'),
+      CliCommands.requireIntFlag(['node', 'cli', '--issue', '-3'], '--issue'),
     ).toThrow();
   });
 });
 
 describe('initialPhaseState', () => {
   it('trả về state shape chuẩn', () => {
-    const state = initialPhaseState(7, 'intake', 'bot');
+    const state = CliCommands.initialPhaseState(7, 'intake', 'bot');
     expect(state.version).toBe(1);
     expect(state.issue).toBe(7);
     expect(state.phase).toBe('intake');

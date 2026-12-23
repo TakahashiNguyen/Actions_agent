@@ -21,7 +21,7 @@ jobs:
         uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
         with:
           version: ^12.0.0
-          runtime: node@22
+          runtime: node@24
           cache: true
           cache-dependency-path: |
             .github/workflow-src/pnpm-lock.yaml
@@ -30,17 +30,18 @@ jobs:
         working-directory: .github/workflow-src
         run: pnpm install --frozen-lockfile
 
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
       - name: Type-check (tsc --noEmit)
         working-directory: .github/workflow-src
         run: pnpm run check
 
-      - name: Lint (eslint)
+      - name: Lint (eslint, includes prettier/prettier rule)
         working-directory: .github/workflow-src
         run: pnpm run lint
-
-      - name: Format check (prettier)
-        working-directory: .github/workflow-src
-        run: pnpm run format:check
 
       - uses: reviewdog/action-actionlint@v1
 
@@ -59,6 +60,10 @@ jobs:
           name: coverage-report
           path: .github/workflow-src/coverage
           retention-days: 14
+
+      - name: Claude hooks check (OOP + File Size)
+        run: |
+          bash .github/workflow-src/check-all-hooks.sh
 
       - name: Smoke-test bundled CLI
         run: node .github/workflow-src/dist/cli.bundle.js notify
