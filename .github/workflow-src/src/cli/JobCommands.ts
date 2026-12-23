@@ -267,7 +267,7 @@ export class JobCommands extends CliCommands {
     return data.map(l => l.name);
   }
 
-  private async addWorkflowChangeLabel(target: number): Promise<void> {
+  public async addWorkflowChangeLabel(target: number): Promise<void> {
     const [owner, repo] = this.splitRepository();
     await this.octokit.rest.issues.addLabels({
       owner,
@@ -383,7 +383,7 @@ export class JobCommands extends CliCommands {
     console.log('All merges require human action — no auto-merge.');
   }
 
-  protected async headRepo(pr: number): Promise<string> {
+  public async headRepo(pr: number): Promise<string> {
     const [owner, repo] = this.splitRepository();
     const { data } = await this.octokit.rest.pulls
       .get({ owner, repo, pull_number: pr })
@@ -391,7 +391,7 @@ export class JobCommands extends CliCommands {
     return data?.head?.repo?.full_name ?? '';
   }
 
-  protected async headRef(pr: number): Promise<string> {
+  public async headRef(pr: number): Promise<string> {
     const [owner, repo] = this.splitRepository();
     const { data } = await this.octokit.rest.pulls
       .get({ owner, repo, pull_number: pr })
@@ -399,10 +399,7 @@ export class JobCommands extends CliCommands {
     return data?.head?.ref ?? '';
   }
 
-  protected async incrementRemediation(
-    key: string,
-    issue: number,
-  ): Promise<void> {
+  public async incrementRemediation(key: string, issue: number): Promise<void> {
     let state: StateProps;
     try {
       state = await this.store.stateLoad(issue);
