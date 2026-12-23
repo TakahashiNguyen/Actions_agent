@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -99,7 +100,6 @@ describe('PoFlow env branches (Q5–Q8)', () => {
     vi.unstubAllEnvs();
   });
 
-  const execFileSync = require('node:child_process').execFileSync;
   function gitInit(work: string, bare: string) {
     execFileSync('git', ['init', '-q'], { cwd: work });
     execFileSync('git', ['config', 'user.name', 'test'], { cwd: work });

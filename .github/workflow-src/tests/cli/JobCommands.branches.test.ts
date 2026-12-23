@@ -9,7 +9,7 @@ function makeDirent(name: string, isDir: boolean, isSymlink: boolean) {
     isDirectory: () => isDir,
     isSymbolicLink: () => isSymlink,
     isFile: () => !isDir && !isSymlink,
-  } as fs.Dirent;
+  };
 }
 
 const fsMocks = vi.hoisted(() => ({
@@ -40,11 +40,11 @@ const fsMocks = vi.hoisted(() => ({
       .mockResolvedValueOnce({
         isDirectory: () => true,
         isSymbolicLink: () => false,
-      } as fs.Stats)
+      })
       .mockResolvedValueOnce({
         isDirectory: () => false,
         isSymbolicLink: () => false,
-      } as fs.Stats),
+      }),
     readFile: vi.fn().mockResolvedValue('{}'),
     access: vi.fn().mockResolvedValue(undefined),
   },
@@ -227,7 +227,7 @@ describe('JobCommands branch coverage - materializeSymlinks and copyTransitiveDe
           isSymbolicLink: () => false,
           isDirectory: () => true,
         },
-      ] as unknown as fs.Dirent[])
+      ])
       // recursive call for dir-entry
       .mockResolvedValueOnce([])
       // recursive call for symlink-dir after cp
@@ -243,11 +243,11 @@ describe('JobCommands branch coverage - materializeSymlinks and copyTransitiveDe
       .mockResolvedValueOnce({
         isDirectory: () => true,
         isSymbolicLink: () => false,
-      } as fs.Stats)
+      })
       .mockResolvedValueOnce({
         isDirectory: () => false,
         isSymbolicLink: () => false,
-      } as fs.Stats);
+      });
 
     const job = newJob();
     await job.stageArtifact();
@@ -271,12 +271,12 @@ describe('JobCommands branch coverage - materializeSymlinks and copyTransitiveDe
   it('copyTransitiveDeps handles readlink throw (line 116)', async () => {
     fsMocks.promises.readdir
       .mockResolvedValueOnce([]) // materializeSymlinks
-      .mockResolvedValueOnce(['bad-symlink'] as unknown as string[]);
+      .mockResolvedValueOnce(['bad-symlink']);
 
     fsMocks.promises.stat.mockResolvedValueOnce({
       isSymbolicLink: () => true,
       isDirectory: () => false,
-    } as fs.Stats);
+    });
 
     fsMocks.promises.readlink.mockRejectedValueOnce(
       new Error('readlink error'),

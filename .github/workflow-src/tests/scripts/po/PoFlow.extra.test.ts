@@ -1,9 +1,9 @@
+import { Octokit } from '@octokit/rest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { CliCommands } from '../../../src/cli/CliCommands';
 import { PoFlow } from '../../../src/scripts/po/PoFlow';
 import { PoPumlValidator } from '../../../src/scripts/po/PoPumlValidator';
 
@@ -46,7 +46,7 @@ describe('PoFlow internal functions (toOctokitLike, plantUmlJar)', () => {
   });
 
   it('toOctokitLike: returns bound methods from CliCommands octokit', async () => {
-    const mockOctokit = {
+    const mockOctokit = Object.assign(new Octokit({ auth: 'mock-token' }), {
       rest: {
         pulls: {
           create: vi.fn(async (input: { head: string }) => ({
@@ -62,8 +62,8 @@ describe('PoFlow internal functions (toOctokitLike, plantUmlJar)', () => {
           listComments: vi.fn(async () => ({ data: [] })),
         },
       },
-    };
-    const adapted = PoFlow.toOctokitLike(mockOctokit as CliCommands['octokit']);
+    });
+    const adapted = PoFlow.toOctokitLike(mockOctokit);
     expect(typeof adapted.rest.pulls.create).toBe('function');
     expect(typeof adapted.rest.pulls.merge).toBe('function');
     expect(typeof adapted.rest.issues.listLabelsOnIssue).toBe('function');

@@ -1,4 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,9 +108,7 @@ function setupGitRepos(): void {
   tempDir = mkdtempSync(path.join(os.tmpdir(), 'po-conf-'));
   const work = path.join(tempDir, 'work');
   const bare = path.join(tempDir, 'origin.git');
-  const fs = require('node:fs') as typeof import('node:fs');
-  const execFileSync = require('node:child_process').execFileSync;
-  fs.mkdirSync(work, { recursive: true });
+  mkdirSync(work, { recursive: true });
   const git = (cwd: string, ...args: string[]) =>
     execFileSync('git', args, { cwd, stdio: 'pipe' });
   git(work, 'init', '-q');
@@ -118,8 +123,8 @@ function setupGitRepos(): void {
     'po',
     '05-decision-and-questions.md',
   );
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `# Decision\n\n${marker}\n`);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `# Decision\n\n${marker}\n`);
   git(work, 'add', '.');
   git(work, 'commit', '-q', '-m', 'init');
   git(work, 'branch', 'issue-7/po');
@@ -139,9 +144,8 @@ function setupGitRepos(): void {
 
 function writeDocs(dir: string, content: string): void {
   const file = path.join(dir, '05-decision-and-questions.md');
-  const fs = require('node:fs') as typeof import('node:fs');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, content);
 }
 
 function chdirWork(): void {
@@ -190,8 +194,7 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
 
   it('accept: gate fails on missing decision file (covers readDocFile null branch)', async () => {
     const { deps, comments } = makeDeps({ labels: [] });
-    const fs = require('node:fs') as typeof import('node:fs');
-    fs.unlinkSync('docs/issues/issue-7/po/05-decision-and-questions.md');
+    unlinkSync('docs/issues/issue-7/po/05-decision-and-questions.md');
     await PoFlow.runWithDeps(deps, { ...baseInput, body: '/po accept' });
     expect(comments.join('\n')).toContain('bị chặn');
   });
@@ -235,16 +238,14 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
     deps.invokeRole = vi.fn(async () => 'resolved');
 
     // Setup git conflict to ensure resolveConflict is called
-    const fs = require('node:fs') as typeof import('node:fs');
-    const execFileSync = require('node:child_process').execFileSync;
     const git = (args: string[]) =>
       execFileSync('git', args, { cwd: process.cwd(), stdio: 'pipe' });
     git(['checkout', '-B', 'issue-7/po', 'origin/issue-7/integration']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'a');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'a');
     git(['add', '.']);
     git(['commit', '-m', 'a']);
     git(['checkout', '-B', 'issue-7/po', 'main']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'b');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'b');
     git(['add', '.']);
     git(['commit', '-m', 'b']);
     git(['push', 'origin', 'issue-7/po', '--force']);
@@ -261,20 +262,18 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
     });
 
     // Set up real git conflict: both integration and po modify conf.txt differently
-    const fs = require('node:fs') as typeof import('node:fs');
-    const execFileSync = require('node:child_process').execFileSync;
     const git = (args: string[]) =>
       execFileSync('git', args, { cwd: process.cwd(), stdio: 'pipe' });
     // 1. Commit conf.txt='a' on issue-7/integration
     git(['checkout', '-B', 'issue-7/integration', 'main']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'content a\n');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'content a\n');
     git(['add', '.']);
     git(['commit', '-m', 'commit a on integration']);
     git(['push', 'origin', 'issue-7/integration', '--force']);
 
     // 2. Commit conf.txt='b' on issue-7/po from main (so common ancestor is main)
     git(['checkout', '-B', 'issue-7/po', 'main']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'content b\n');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'content b\n');
     git(['add', '.']);
     git(['commit', '-m', 'commit b on po']);
     git(['push', 'origin', 'issue-7/po', '--force']);
@@ -297,20 +296,18 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
     });
 
     // Set up real git conflict: both integration and po modify conf.txt differently
-    const fs = require('node:fs') as typeof import('node:fs');
-    const execFileSync = require('node:child_process').execFileSync;
     const git = (args: string[]) =>
       execFileSync('git', args, { cwd: process.cwd(), stdio: 'pipe' });
     // 1. Commit conf.txt='a' on issue-7/integration
     git(['checkout', '-B', 'issue-7/integration', 'main']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'content a\n');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'content a\n');
     git(['add', '.']);
     git(['commit', '-m', 'commit a on integration']);
     git(['push', 'origin', 'issue-7/integration', '--force']);
 
     // 2. Commit conf.txt='b' on issue-7/po from main (so common ancestor is main)
     git(['checkout', '-B', 'issue-7/po', 'main']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'content b\n');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'content b\n');
     git(['add', '.']);
     git(['commit', '-m', 'commit b on po']);
     git(['push', 'origin', 'issue-7/po', '--force']);
@@ -330,27 +327,24 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
     });
 
     // Set up real git conflict: both integration and po modify conf.txt differently
-    const fs = require('node:fs') as typeof import('node:fs');
-    const execFileSync = require('node:child_process').execFileSync;
     const git = (args: string[]) =>
       execFileSync('git', args, { cwd: process.cwd(), stdio: 'pipe' });
     git(['checkout', '-B', 'issue-7/integration', 'main']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'content a\n');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'content a\n');
     git(['add', '.']);
     git(['commit', '-m', 'commit a on integration']);
     git(['push', 'origin', 'issue-7/integration', '--force']);
 
     git(['checkout', '-B', 'issue-7/po', 'main']);
-    fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'content b\n');
+    writeFileSync('docs/issues/issue-7/po/conf.txt', 'content b\n');
     git(['add', '.']);
     git(['commit', '-m', 'commit b on po']);
     git(['push', 'origin', 'issue-7/po', '--force']);
 
     deps.invokeRole = vi.fn(async () => {
       // During conflict resolution, resolve conf.txt but write a blocker into decision file in current process cwd
-      const fs = require('node:fs') as typeof import('node:fs');
-      fs.writeFileSync('docs/issues/issue-7/po/conf.txt', 'resolved\n');
-      fs.writeFileSync(
+      writeFileSync('docs/issues/issue-7/po/conf.txt', 'resolved\n');
+      writeFileSync(
         'docs/issues/issue-7/po/05-decision-and-questions.md',
         '# Decision\n\n<!-- po:open-blockers: 1 -->\n- blocker\n',
       );
@@ -368,8 +362,6 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
     });
 
     // Make git diff empty (no conflict files)
-    const fs = require('node:fs') as typeof import('node:fs');
-    const execFileSync = require('node:child_process').execFileSync;
     const git = (args: string[]) =>
       execFileSync('git', args, { cwd: process.cwd(), stdio: 'pipe' });
     git([

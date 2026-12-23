@@ -1,4 +1,11 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,9 +108,7 @@ function setupGitRepos(): void {
   tempDir = mkdtempSync(path.join(os.tmpdir(), 'po-cov-'));
   const work = path.join(tempDir, 'work');
   const bare = path.join(tempDir, 'origin.git');
-  const fs = require('node:fs') as typeof import('node:fs');
-  const execFileSync = require('node:child_process').execFileSync;
-  fs.mkdirSync(work, { recursive: true });
+  mkdirSync(work, { recursive: true });
   const git = (cwd: string, ...args: string[]) =>
     execFileSync('git', args, { cwd, stdio: 'pipe' });
   git(work, 'init', '-q');
@@ -118,8 +123,8 @@ function setupGitRepos(): void {
     'po',
     '05-decision-and-questions.md',
   );
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `# Decision\n\n${marker}\n`);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `# Decision\n\n${marker}\n`);
   git(work, 'add', '.');
   git(work, 'commit', '-q', '-m', 'init');
   git(work, 'branch', 'issue-7/po');
@@ -139,9 +144,8 @@ function setupGitRepos(): void {
 
 function writeDocs(dir: string, content: string): void {
   const file = path.join(dir, '05-decision-and-questions.md');
-  const fs = require('node:fs') as typeof import('node:fs');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, content);
 }
 
 function chdirWork(): void {
@@ -202,8 +206,7 @@ describe('PoFlow coverage (Q3–Q8 branches)', () => {
     const { deps, comments } = makeDeps({
       labels: ['sdlc:intake', 'po:waiting-for-feedback'],
     });
-    const fs = require('node:fs') as typeof import('node:fs');
-    fs.rmSync('docs/issues/issue-7/po', { recursive: true, force: true });
+    rmSync('docs/issues/issue-7/po', { recursive: true, force: true });
     await PoFlow.runWithDeps(deps, {
       ...baseInput,
       body: '/po thêm dark mode',
@@ -214,8 +217,7 @@ describe('PoFlow coverage (Q3–Q8 branches)', () => {
 
   it('accept: gate fails on missing decision file -> comment error', async () => {
     const { deps, comments } = makeDeps({ labels: [] });
-    const fs = require('node:fs') as typeof import('node:fs');
-    fs.unlinkSync('docs/issues/issue-7/po/05-decision-and-questions.md');
+    unlinkSync('docs/issues/issue-7/po/05-decision-and-questions.md');
     await PoFlow.runWithDeps(deps, { ...baseInput, body: '/po accept' });
     expect(comments.join('\n')).toContain('bị chặn');
   });
