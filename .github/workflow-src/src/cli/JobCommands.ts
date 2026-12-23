@@ -273,7 +273,8 @@ export class JobCommands extends CliCommands {
   /**
    * Job intake: gọi role intake cho issue mới. Input ghép đúng format
    * "Issue #<n>: <title> | Body: <body>" (thay dòng INPUT trong bash).
-   * Sau khi invoke role: đăng comment intake + state phase INTAKE + gắn label sdlc:intake.
+   * Sau khi invoke role: đăng comment intake + state phase INTAKE + gắn label
+   * sdlc:intake + tạo nhánh tích hợp issue-<n>/integration từ default branch.
    */
   async intake(): Promise<void> {
     const issue = Number(process.env.SDLC_ISSUE_NUMBER ?? '');
@@ -300,10 +301,34 @@ export class JobCommands extends CliCommands {
       labels: ['sdlc:intake'],
     });
 
+    // Tạo nhánh tích hợp issue-<issue>/integration từ default branch
+    const integrationBranch = `issue-${issue}/integration`;
+    const defaultBranch = process.env.DEFAULT_BRANCH ?? 'main';
+    await this.createIntegrationBranch(issue, integrationBranch, defaultBranch);
+
     console.log(
-      `::notice::Đã đăng phân tích intake + state (marker comment) và gắn label sdlc:intake cho issue #${issue}.`,
+      `::notice::Đã đăng phân tích intake + state (marker comment), gắn label sdlc:intake và tạo nhánh ${integrationBranch} cho issue #${issue}.`,
     );
     process.stdout.write(`${output}\n`);
+  }
+
+  /** Tạo/cập nhật nhánh tích hợp issue-<issue>/integration từ default branch (không push). */
+  private async createIntegrationBranch(
+    issue: number,
+    branch: string,
+    defaultBranch: string,
+  ): Promise<void> {
+    const git = simpleGit(process.cwd());
+    await git.addConfig('user.name', 'github-actions[bot]');
+    await git.addConfig(
+      'user.email',
+      '41898282+github-actions[bot]@users.noreply.github.com',
+    );
+    await git.fetch('origin', defaultBranch);
+    await git.checkout(['-B', branch, `origin/${defaultBranch}`]);
+    console.log(
+      `::notice::Đã tạo nhánh tích hợp ${branch} từ ${defaultBranch} cho issue #${issue}.`,
+    );
   }
 
   /**
