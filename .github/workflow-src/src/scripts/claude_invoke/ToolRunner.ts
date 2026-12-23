@@ -1,5 +1,7 @@
 import type { Octokit } from '@octokit/rest';
 import { execFile as nativeExecFile } from 'node:child_process';
+import fs from 'node:fs';
+import * as path from 'node:path';
 
 /**
  * Tool runner cho tool-use loop của Claude (roles dev/architect/po).
@@ -161,6 +163,37 @@ async function createPullRequest(
   return `Đã tạo PR #${String(data.number)}: ${title} (${head} → ${base})`;
 }
 
+/** Kiểm tra file (đường dẫn repo-relative) có chạm protected path không. */
+export function isProtectedPath(filePath: string): boolean {
+  const norm = filePath.replace(/^\/+/, '').replace(/\\/g, '/');
+  return /^\.github\//.test(norm) || /^sdlc\.config\.yml$/.test(norm);
+}
+
+async function writeFileTool(args: Record<string, unknown>): Promise<string> {
+  function required(key: 'path' | 'content'): string {
+    const value = args[key];
+    if (typeof value !== 'string') {
+      throw new Error(`write_file thiếu tham số string: ${key}.`);
+    }
+    return value;
+  }
+  const rel = required('path');
+  const content = required('content');
+  // Chỉ cho ghi file trong repo (cwd), cấm protected paths (.github/**, sdlc.config.yml).
+  const cwd = path.resolve(process.cwd());
+  const resolved = path.resolve(cwd, rel);
+  if (resolved !== cwd && !resolved.startsWith(cwd + path.sep)) {
+    throw new Error(`write_file cấm đường dẫn ngoài repo: '${rel}'.`);
+  }
+  const norm = resolved.slice(cwd.length + 1);
+  if (isProtectedPath(norm)) {
+    throw new Error(`write_file cấm ghi protected path: '${norm}'.`);
+  }
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  fs.writeFileSync(resolved, content);
+  return `Đã ghi ${rel} (${content.length} ký tự).`;
+}
+
 /** Thực thi 1 tool theo JSON input do Claude gọi. Trả về chuỗi kết quả (không throw). */
 export async function runTool(
   toolName: string,
@@ -190,6 +223,15 @@ export async function runTool(
     }
     try {
       return await createPullRequest(octokit, input);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      return `Lỗi: ${message}`;
+    }
+  }
+
+  if (toolName === 'write_file') {
+    try {
+      return await writeFileTool(input);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       return `Lỗi: ${message}`;

@@ -18,12 +18,12 @@ trước khi Developer thực thi. Không tự viết code triển khai.
 3. Nêu các phương án, đánh đổi và phương án khuyến nghị kèm lý do.
 4. Xác định điểm nghẽn, cách xử lý lỗi, khả năng mở rộng và kiểm thử.
 5. Ghi rõ phần nào cần Developer hoặc người dùng quyết định, không tự suy đoán.
-6. Tạo branch `architect-<m>` (m = số solution), commit file thiết kế, push, mở PR vào base `issue/<n>` để người dùng chọn.
+6. Tạo branch `architect-<m>` (m = số solution), commit file thiết kế, push, mở PR vào base `issue-<n>/integration` để người dùng chọn.
 
 ## QUY TẮC BẮT BUỘC
 - Không auto-merge. Mọi merge do người dùng thực hiện.
 - Sử dụng tool `run_git_command` để thao tác git (checkout, add, commit, push).
-- Sử dụng tool `create_pull_request` để mở PR vào `issue/<n>`.
+- Sử dụng tool `create_pull_request` để mở PR vào `issue-<n>/integration`.
 - Không viết secret, token, key, URL nội bộ vào file, comment, PR hay output.
 - Không sửa `.github/workflows/**`, `config/**`, `skills/**`, `scripts/**` trừ khi được chỉ định
   trực tiếp; nếu cần, đề xuất trong comment kèm lý do và phạm vi.

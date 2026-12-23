@@ -19,6 +19,18 @@ on:
 # base URL ra log. Không auto-merge.
 # /devops token riêng để push workflow; các role khác BỊ KHÓA sửa
 # .github/workflows/**, .github/workflow-src/**, config/**, skills/**.
+#
+# ---- PO flow (job `po`, CLI `po-run`/PoFlow) ----
+# Branches: integration `issue-<n>/integration`, worktree `issue-<n>/po`;
+# docs tại `docs/issues/issue-<n>/po` (.md + .puml). /po accept: squash merge
+# qua PR (không force-push), gate fail-closed khi >0 BLOCKER hoặc .puml
+# không hợp lệ (PlantUML jar, thiếu java => chặn). Mọi comment bot mang
+# marker BOT_MARKER, bot không tự kích hoạt job (is_bot=false).
+# Concurrency theo issue: không hủy run đang chạy (cancel-in-progress=false).
+
+concurrency:
+  group: po-issue-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -316,6 +328,7 @@ jobs:
         needs.parse.outputs.is_bot == 'false' &&
         needs.check-fork.outputs.is_fork == 'false' &&
         needs.parse.outputs.command != '' &&
+        needs.parse.outputs.command != '/po' &&
         (needs.aggregate.result == 'success' || needs.aggregate.result == 'failure' || needs.aggregate.result == 'skipped')
       }}
     runs-on: ubuntu-latest
@@ -350,6 +363,57 @@ jobs:
         run: |
           node "${CLI}" handle-command \
             --issue "$ISSUE"
+
+  # ---- 7b. PO flow: /po (feedback) + /po accept — job độc lập, PoFlow tự phân loại ----
+  po:
+    needs: [parse, check-fork, build]
+    if: >-
+      ${{
+        github.event_name == 'issue_comment' &&
+        needs.parse.result == 'success' &&
+        needs.check-fork.result == 'success' &&
+        needs.parse.outputs.is_bot == 'false' &&
+        needs.check-fork.outputs.is_fork == 'false'
+      }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      ANTHROPIC_BASE_URL: ${{ secrets.ANTHROPIC_BASE_URL }}
+      ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
+      SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
+      COMMENT_BODY: ${{ github.event.comment.body || '' }}
+      COMMENT_USER: ${{ github.event.comment.user.login || '' }}
+      ISSUE_TITLE: ${{ github.event.issue.title || '' }}
+      ISSUE_BODY: ${{ github.event.issue.body || '' }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+    steps:
+      # fetch-depth: 0 — PoFlow fetch nhiều nhánh, remote là truth
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdlc-dist
+          path: .github/workflow-src
+
+      - name: Prepare PlantUML jar (fail-closed nếu thiếu java)
+        run: |
+          if command -v java >/dev/null 2>&1; then
+            curl -fL -o "$RUNNER_TEMP/plantuml.jar" https://releases.plantuml.com/plantuml.jar
+            echo "PLANTUML_JAR=$RUNNER_TEMP/plantuml.jar" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Không có java trên runner — gate /po accept sẽ fail-closed (chặn merge, comment gate)."
+          fi
+
+      - name: Run PO flow (PoFlow tự phân loại accept/feedback/bỏ qua)
+        run: node "${CLI}" po-run
 
   # ---- 8. Notify (no auto-merge) ----
   notify:

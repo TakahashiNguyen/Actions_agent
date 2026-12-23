@@ -4,9 +4,14 @@ import { simpleGit } from 'simple-git';
 import type { SimpleGit } from 'simple-git';
 
 import { ConfigReader } from '../scripts/claude_invoke';
+import { PoComment } from '../scripts/po/PoComment';
+import { PoFlow, type PoRoundInput } from '../scripts/po/PoFlow';
 import { StatePhase, type StateProps } from '../scripts/state';
 
 import { CliCommands, initialPhaseState } from './CliCommands';
+
+/** Số vòng tự gỡ conflict tối đa trước khi dừng an toàn (Q7). */
+export const PO_MAX_CONFLICT_RETRIES = 2;
 
 /**
  * Các lệnh chạy trong jobs GitHub Actions — thay toàn bộ logic bash của
@@ -302,7 +307,8 @@ export class JobCommands extends CliCommands {
     const mergeBaseBranch =
       ConfigReader.getMergeBaseBranch() ?? process.env.MERGE_BASE_BRANCH ?? '';
     const solutionNum = solution.replace('sol-', '');
-    const input = `Issue #${issue}: ${title} | Body: ${body} | Comment: ${commentBody} | Command: ${command} | Solution: ${solution} | SolutionNum: ${solutionNum} | MergeBaseBranch: ${mergeBaseBranch || `issue/${issue}`}`;
+    // MergeBaseBranch = nhánh tích hợp issue-<n>/integration (contract mới).
+    const input = `Issue #${issue}: ${title} | Body: ${body} | Comment: ${commentBody} | Command: ${command} | Solution: ${solution} | SolutionNum: ${solutionNum} | MergeBaseBranch: ${mergeBaseBranch || PoComment.integrationBranch(issue)}`;
 
     for (const role of SDLC_ROLES) {
       console.log(`=== Running role: ${role} for ${solution} ===`);
@@ -520,6 +526,26 @@ export class JobCommands extends CliCommands {
         `File còn conflict: ${finalConflict.join(', ') || '<không có>'}\n` +
         `Người dùng resolve thủ công trên branch ${combinedBranch}, rồi tạo PR và review. KHÔNG auto-merge, KHÔNG push branch gốc.`,
     );
+  }
+
+  /**
+   * Job `po-run`: entrypoint cho /po (feedback) và /po accept.
+   * Logic phức tạp nằm ở PoFlow (file riêng) — class giữ entry + auth/handler.
+   */
+  async poRun(): Promise<void> {
+    const issue = Number(process.env.SDLC_ISSUE_NUMBER ?? '');
+    if (!Number.isInteger(issue) || issue <= 0) {
+      throw new Error(
+        `Lỗi: SDLC_ISSUE_NUMBER không hợp lệ cho po-run, nhận: '${process.env.SDLC_ISSUE_NUMBER}'`,
+      );
+    }
+    const input: PoRoundInput = {
+      issue,
+      body: process.env.COMMENT_BODY ?? '',
+      actor: process.env.COMMENT_USER ?? '',
+      defaultBranch: process.env.DEFAULT_BRANCH ?? '',
+    };
+    await PoFlow.run(this, input);
   }
 
   /** Job notify: nhắc không auto-merge (thay block echo trong bash). */

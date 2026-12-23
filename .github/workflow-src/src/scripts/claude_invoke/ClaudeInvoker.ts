@@ -154,6 +154,8 @@ export class ClaudeInvoker {
           systemPrompt +=
             '- create_pull_request: {owner: string, repo: string, title: string, body: string, head: string, base: string, labels?: string[]}\n';
           systemPrompt +=
+            '- write_file: {path: string (repo-relative), content: string} — ghi/sửa file artifacts (role PO; cấm protected paths .github/**, sdlc.config.yml)\n';
+          systemPrompt +=
             'Chỉ dùng tool khi thực sự cần thao tác git/PR. Output text thường cho phần giải thích/reporting.';
         }
 
@@ -215,6 +217,27 @@ export class ClaudeInvoker {
                         'head',
                         'base',
                       ],
+                    },
+                  },
+                  {
+                    name: 'write_file',
+                    description:
+                      'Ghi/sửa file artifacts (repo-relative path). Chỉ dùng cho role PO (docs .md/.puml, gỡ conflict). Cấm ghi .github/** và sdlc.config.yml; không tự thực thi git bằng tool này.',
+                    input_schema: {
+                      type: 'object',
+                      properties: {
+                        path: {
+                          type: 'string',
+                          description:
+                            'Đường dẫn repo-relative, ví dụ "docs/issues/issue-42/po/05-decision-and-questions.md"',
+                        },
+                        content: {
+                          type: 'string',
+                          description:
+                            'Nội dung đầy đủ của file (ghi đè toàn bộ).',
+                        },
+                      },
+                      required: ['path', 'content'],
                     },
                   },
                 ] satisfies Tool[])

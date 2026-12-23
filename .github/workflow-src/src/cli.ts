@@ -90,9 +90,12 @@ export class SdlcCli extends JobCommands {
       case 'notify':
         await this.notify();
         break;
+      case 'po-run':
+        await this.poRun();
+        break;
       default:
         console.error(
-          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify>',
+          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify|po-run>',
         );
         process.exitCode = 2;
     }
@@ -172,7 +175,7 @@ export class SdlcCli extends JobCommands {
   }
 
   /**
-   * Lệnh /merge: tạo PR từ nhánh issue/<issue> vào base branch
+   * Lệnh /merge: tạo PR từ nhánh issue-<issue>/integration vào base branch
    * (merge_base_branch trong config, hoặc default_branch của repo), đóng các
    * solution PR liên quan, cập nhật state (marker ẩn trên comment).
    * KHÔNG auto-merge.
@@ -181,10 +184,8 @@ export class SdlcCli extends JobCommands {
     const issue = requireIntFlag(argv, '--issue');
     const [owner, repo] = this.splitRepository();
 
-    // shortcut: state giờ chỉ là marker trên comment (không còn tạo nhánh
-    // issue/<n>), nên head branch PR là nhánh tích lũy code inline; tách thành
-    // nhánh tích lũy code thì đổi nơi này.
-    const headBranch = `issue/${issue}`;
+    // Head branch = nhánh tích hợp issue-<n>/integration (Q1 contract).
+    const headBranch = `issue-${issue}/integration`;
 
     // Base branch: config override, không thì default_branch của repo.
     const configured = ConfigReader.getMergeBaseBranch();
@@ -265,7 +266,7 @@ export class SdlcCli extends JobCommands {
     await this.store.stateSave(JSON.stringify(state), issue);
 
     console.log(
-      `::notice::Đã tạo PR #${prNumber} từ \`issue/${issue}\` vào \`${baseBranch}\` cho issue #${issue}.`,
+      `::notice::Đã tạo PR #${prNumber} từ \`issue-${issue}/integration\` vào \`${baseBranch}\` cho issue #${issue}.`,
     );
     console.log(JSON.stringify(state));
   }
