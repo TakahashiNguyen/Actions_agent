@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PoFlow, type PoFlowDeps } from '../../../src/scripts/po/PoFlow';
+import { PoFlowMerge } from '../../../src/scripts/po/PoFlowMerge';
 import { PoPumlValidator } from '../../../src/scripts/po/PoPumlValidator';
 
 vi.mock('../../../src/scripts/po/PoPumlValidator', () => ({
@@ -283,7 +284,7 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
 
     await PoFlow.runWithDeps(deps, { ...baseInput, body: '/po accept' });
     expect(octokit.pulls.merge).toHaveBeenCalledTimes(
-      PoFlow.MAX_CONFLICT_RETRIES + 1,
+      PoFlowMerge.MAX_CONFLICT_RETRIES + 1,
     );
     expect(comments.join('\n')).toContain('Hết 2 lượt gỡ conflict');
     expect(comments.join('\n')).not.toContain('final-sha');
@@ -322,8 +323,11 @@ describe('PoFlow conflict resolution & retry (Q7)', () => {
 
   it('accept: re-gate fails after resolution (covers line 320)', async () => {
     const { deps, octokit, comments } = makeDeps();
+    let mergeCallCount = 0;
     octokit.pulls.merge = vi.fn(async () => {
-      throw new Error('conflict');
+      mergeCallCount++;
+      if (mergeCallCount === 1) throw new Error('conflict');
+      return { data: { sha: 'final-sha' } };
     });
 
     // Set up real git conflict: both integration and po modify conf.txt differently

@@ -1,7 +1,5 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { simpleGit } from 'simple-git';
-import type { SimpleGit } from 'simple-git';
 
 import { ConfigReader } from '../scripts/claude_invoke';
 import { PoComment } from '../scripts/po/PoComment';
@@ -9,6 +7,7 @@ import { PoFlow, type PoRoundInput } from '../scripts/po/PoFlow';
 import { StatePhase, type StateProps } from '../scripts/state';
 
 import { CliCommands } from './CliCommands';
+import { JobCombineLogic } from './JobCombineLogic';
 
 /** Số vòng tự gỡ conflict tối đa trước khi dừng an toàn (Q7). */
 export const PO_MAX_CONFLICT_RETRIES = 2;
@@ -355,180 +354,8 @@ export class JobCommands extends CliCommands {
     console.log(JSON.stringify(state));
   }
 
-  /**
-   * Lệnh /combine: merge hai PR nội bộ (không fork) lên branch
-   * sdlc/issue-<n>/combined bằng simple-git (không child_process). Conflict
-   * được role dev resolve theo COMBINE_MAX_ROUNDS vòng, có timeout; không
-   * push, không auto-merge. Số PR n1+n2 trích từ comment (env COMMENT_BODY).
-   */
   async combine(): Promise<void> {
-    const issue = Number(
-      process.env.ISSUE ?? process.env.SDLC_ISSUE_NUMBER ?? '0',
-    );
-    const defaultBranch = process.env.DEFAULT_BRANCH ?? '';
-    const repository = process.env.GITHUB_REPOSITORY ?? '';
-    if (!repository) {
-      throw new Error('Lỗi: GITHUB_REPOSITORY chưa được thiết lập');
-    }
-    if (!defaultBranch) {
-      throw new Error('Lỗi: DEFAULT_BRANCH chưa được thiết lập');
-    }
-    if (!Number.isInteger(issue) || issue <= 0) {
-      throw new Error(
-        `Lỗi: số issue không hợp lệ cho /combine, nhận: '${process.env.ISSUE}'`,
-      );
-    }
-
-    // n1+n2 từ arg /combine trong comment (đúng như `command-arg` bash cũ).
-    const commentBody = process.env.COMMENT_BODY ?? '';
-    const arg = this.commands.extractArgument(commentBody, '/combine').trim();
-    const [n1Raw, n2Raw] = arg.split('+').map(s => s.trim());
-    const n1 = Number(n1Raw);
-    const n2 = Number(n2Raw);
-    if (!Number.isInteger(n1) || !Number.isInteger(n2) || n1 === n2) {
-      throw new Error(
-        `/combine cần định dạng <n>+<m> với n, m là số PR và n khác m, nhận: '${arg}'`,
-      );
-    }
-
-    // Chỉ cho PR nội bộ (head repo == repo), không cho fork / không tồn tại.
-    const p1Repo = await this.headRepo(n1);
-    const p2Repo = await this.headRepo(n2);
-    if (p1Repo !== repository || p2Repo !== repository) {
-      throw new Error(
-        `Không /combine PR từ fork hoặc PR không tồn tại (#${n1}, #${n2}).`,
-      );
-    }
-
-    const p1Ref = await this.headRef(n1);
-    const p2Ref = await this.headRef(n2);
-    if (!p1Ref || !p2Ref) {
-      throw new Error(
-        `Không lấy được branch hợp lệ cho PR #${n1} hoặc #${n2}.`,
-      );
-    }
-
-    const git: SimpleGit = simpleGit(process.cwd());
-    await git.addConfig('user.name', 'github-actions[bot]');
-    await git.addConfig(
-      'user.email',
-      '41898282+github-actions[bot]@users.noreply.github.com',
-    );
-
-    const combinedBranch = `sdlc/issue-${issue}/combined`;
-    await git.raw(['fetch', 'origin', '--', defaultBranch, p1Ref, p2Ref]);
-    await git.raw([
-      'checkout',
-      '-B',
-      combinedBranch,
-      `origin/${defaultBranch}`,
-    ]);
-
-    const hasMergeHead = async (): Promise<boolean> => {
-      try {
-        await git.revparse(['--verify', 'MERGE_HEAD']);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    const unmergedFiles = async (): Promise<string[]> => {
-      const out = await git.raw(['diff', '--name-only', '--diff-filter=U']);
-      return out
-        .split('\n')
-        .map(s => s.trim())
-        .filter(s => s.length > 0);
-    };
-
-    let p1Merged = false;
-    let p2Merged = false;
-    let resolved = false;
-    let round = 0;
-    const deadline = Date.now() + COMBINE_TIMEOUT_MIN * 60 * 1000;
-
-    // Lặp cố định số vòng (COMBINE_MAX_ROUNDS) hoặc đến deadline; break ở trong thân.
-    while (round < COMBINE_MAX_ROUNDS && Date.now() < deadline && !resolved) {
-      if (!p1Merged && !(await hasMergeHead())) {
-        try {
-          await git.merge(['--no-ff', '--no-edit', `origin/${p1Ref}`]);
-          p1Merged = true;
-        } catch {
-          // conflict: dev resolve + tăng remediation ở dưới.
-        }
-      }
-      if (p1Merged && !p2Merged && !(await hasMergeHead())) {
-        try {
-          await git.merge(['--no-ff', '--no-edit', `origin/${p2Ref}`]);
-          p2Merged = true;
-        } catch {
-          // conflict: dev resolve + tăng remediation ở dưới.
-        }
-      }
-      if (p1Merged && p2Merged) {
-        resolved = true;
-        break;
-      }
-      if (round >= COMBINE_MAX_ROUNDS) {
-        break;
-      }
-      if (Date.now() >= deadline) {
-        console.log(
-          `::warning::Đã hết timeout ${COMBINE_TIMEOUT_MIN} phút trước khi resolve conflict /combine.`,
-        );
-        break;
-      }
-      round++;
-
-      const conflictFiles = await unmergedFiles();
-      console.log(
-        `::warning::Vòng ${round}/${COMBINE_MAX_ROUNDS}: conflict trên file: ${conflictFiles.join(', ') || '<không xác định>'}`,
-      );
-
-      if (conflictFiles.some(JobCommands.isProtected)) {
-        await this.addWorkflowChangeLabel(issue);
-        console.log(
-          '::notice::Conflict chạm protected paths, đã gắn sdlc:workflow-change.',
-        );
-      }
-
-      // Tăng vòng remediation trong state (API).
-      const rKey = `combined_${n1}_${n2}`;
-      await this.incrementRemediation(rKey, issue);
-
-      // Role dev resolve conflict (giữ conflict markers, không push).
-      await this.invokeRole(
-        'dev',
-        `Resolve merge conflict for /combine PR #${n1} + #${n2} on branch ${combinedBranch}. Conflict files: ${conflictFiles.join(', ') || 'none'}. Do NOT push, do NOT auto-merge. If conflict is structural (workflow/config/skills), consult Architect first. Report resolved or list remaining conflict files.`,
-      ).catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : String(err);
-        console.error(`::warning::Dev resolve conflict thất bại: ${message}`);
-      });
-
-      if ((await unmergedFiles()).length === 0) {
-        if (await hasMergeHead()) {
-          await git.raw(['commit', '--no-edit']);
-        }
-        if (!p1Merged) {
-          p1Merged = true;
-        } else if (!p2Merged) {
-          p2Merged = true;
-        }
-      }
-    }
-
-    if (resolved) {
-      console.log(
-        `::notice::/combine PR #${n1} + #${n2} đã resolve trên branch ${combinedBranch}. KHÔNG auto-merge, cho người dùng tạo PR/review.`,
-      );
-      return;
-    }
-
-    const finalConflict = await unmergedFiles();
-    throw new Error(
-      `/combine PR #${n1} + #${n2} không tự resolve sau ${COMBINE_MAX_ROUNDS} vòng (hoặc hết timeout).\n` +
-        `File còn conflict: ${finalConflict.join(', ') || '<không có>'}\n` +
-        `Người dùng resolve thủ công trên branch ${combinedBranch}, rồi tạo PR và review. KHÔNG auto-merge, KHÔNG push branch gốc.`,
-    );
+    await JobCombineLogic.run(this);
   }
 
   /**
@@ -556,7 +383,7 @@ export class JobCommands extends CliCommands {
     console.log('All merges require human action — no auto-merge.');
   }
 
-  private async headRepo(pr: number): Promise<string> {
+  protected async headRepo(pr: number): Promise<string> {
     const [owner, repo] = this.splitRepository();
     const { data } = await this.octokit.rest.pulls
       .get({ owner, repo, pull_number: pr })
@@ -564,7 +391,7 @@ export class JobCommands extends CliCommands {
     return data?.head?.repo?.full_name ?? '';
   }
 
-  private async headRef(pr: number): Promise<string> {
+  protected async headRef(pr: number): Promise<string> {
     const [owner, repo] = this.splitRepository();
     const { data } = await this.octokit.rest.pulls
       .get({ owner, repo, pull_number: pr })
@@ -572,7 +399,7 @@ export class JobCommands extends CliCommands {
     return data?.head?.ref ?? '';
   }
 
-  private async incrementRemediation(
+  protected async incrementRemediation(
     key: string,
     issue: number,
   ): Promise<void> {
