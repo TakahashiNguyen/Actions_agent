@@ -280,6 +280,8 @@ export class JobCommands extends CliCommands {
   /**
    * Job intake: gọi role intake cho issue mới. Input ghép đúng format
    * "Issue #<n>: <title> | Body: <body>" (thay dòng INPUT trong bash).
+   * Sau khi invoke role: đăng comment intake + state phase INTAKE + gắn label
+   * sdlc:intake + tạo nhánh tích hợp issue-<n>/integration từ default branch.
    */
   async intake(): Promise<void> {
     const issue = Number(process.env.SDLC_ISSUE_NUMBER ?? '');
@@ -292,7 +294,49 @@ export class JobCommands extends CliCommands {
     const body = process.env.ISSUE_BODY ?? '';
     const input = `Issue #${issue}: ${title} | Body: ${body}`;
     const output = await this.invokeRole('intake', input);
+
+    // Post intake output + state INTAKE as single bot comment
+    const state = initialPhaseState(issue, StatePhase.INTAKE, 'intake-job');
+    await this.store.postWithState(output, state, issue);
+
+    // Apply sdlc:intake label
+    const [owner, repo] = this.splitRepository();
+    await this.octokit.rest.issues.addLabels({
+      owner,
+      repo,
+      issue_number: issue,
+      labels: ['sdlc:intake'],
+    });
+
+    // Tạo nhánh tích hợp issue-<issue>/integration từ default branch
+    const integrationBranch = `issue-${issue}/integration`;
+    const defaultBranch = process.env.DEFAULT_BRANCH ?? 'main';
+    await this.createIntegrationBranch(issue, integrationBranch, defaultBranch);
+
+    console.log(
+      `::notice::Đã đăng phân tích intake + state (marker comment), gắn label sdlc:intake và tạo nhánh ${integrationBranch} cho issue #${issue}.`,
+    );
     process.stdout.write(`${output}\n`);
+  }
+
+  /** Tạo/cập nhật nhánh tích hợp issue-<issue>/integration từ default branch và push lên remote. */
+  private async createIntegrationBranch(
+    issue: number,
+    branch: string,
+    defaultBranch: string,
+  ): Promise<void> {
+    const git = simpleGit(process.cwd());
+    await git.addConfig('user.name', 'github-actions[bot]');
+    await git.addConfig(
+      'user.email',
+      '41898282+github-actions[bot]@users.noreply.github.com',
+    );
+    await git.fetch('origin', defaultBranch);
+    await git.checkout(['-B', branch, `origin/${defaultBranch}`]);
+    await git.push('origin', branch);
+    console.log(
+      `::notice::Đã tạo nhánh tích hợp ${branch} từ ${defaultBranch} cho issue #${issue}.`,
+    );
   }
 
   /**
