@@ -191,6 +191,7 @@ jobs:
           SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
           ISSUE_TITLE: ${{ github.event.issue.title || '' }}
           ISSUE_BODY: ${{ github.event.issue.body || '' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node "${CLI}" intake
 
   # ---- 5. Matrix: 3 solution jobs (chỉ khi /auto, fail-fast false, max-parallel 3) ----
