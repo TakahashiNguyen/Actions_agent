@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { CliCommands } from '../../../src/cli/CliCommands';
 import { PoFlow, type PoFlowDeps } from '../../../src/scripts/po/PoFlow';
 import { PoPumlValidator } from '../../../src/scripts/po/PoPumlValidator';
 
@@ -263,4 +264,51 @@ it('feedbackRound: blocks /po when issue lacks sdlc:intake label', async () => {
   });
   expect(deps.invokeRole).not.toHaveBeenCalled();
   expect(comments.join('\n')).toContain('chưa có label `sdlc:intake`');
+});
+
+describe('PoFlow.toOctokitLike (adapter contract, không mock validator)', () => {
+  it('binds bound methods from a CliCommands octokit and delegates inputs', async () => {
+    const create = vi.fn(async () => ({ data: { number: 1 } }));
+    const merge = vi.fn(async () => ({ data: { sha: 'abc' } }));
+    const listLabels = vi.fn(async () => ({ data: [] }));
+    const add = vi.fn(async () => ({ data: [] }));
+    const remove = vi.fn(async () => ({ data: [] }));
+    const comment = vi.fn(async () => ({ data: [] }));
+    const listComments = vi.fn(async () => ({ data: [] }));
+    const base: CliCommands['octokit'] = {
+      pulls: { create, merge },
+      issues: {
+        listLabelsOnIssue: listLabels,
+        addLabels: add,
+        removeLabel: remove,
+        createComment: comment,
+        listComments: listComments,
+      },
+    };
+    const adapted = PoFlow.toOctokitLike({ rest: base });
+
+    await adapted.rest.pulls.create({
+      owner: 'o',
+      repo: 'r',
+      head: 'h',
+      base: 'b',
+      title: 't',
+      body: 'b',
+    });
+    expect(create).toHaveBeenCalledWith({
+      owner: 'o',
+      repo: 'r',
+      head: 'h',
+      base: 'b',
+      title: 't',
+      body: 'b',
+    });
+    await adapted.rest.pulls.merge({ pull_number: 1 });
+    expect(merge).toHaveBeenCalledWith({ pull_number: 1 });
+    expect(typeof adapted.rest.issues.listLabelsOnIssue).toBe('function');
+    expect(typeof adapted.rest.issues.addLabels).toBe('function');
+    expect(typeof adapted.rest.issues.removeLabel).toBe('function');
+    expect(typeof adapted.rest.issues.createComment).toBe('function');
+    expect(typeof adapted.rest.issues.listComments).toBe('function');
+  });
 });

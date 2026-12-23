@@ -66,9 +66,11 @@ export class ConfigReader {
         }
       }
 
+      // Escape role name for safe regex interpolation (prevents injection)
+      const safeRole = role.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       // skills cho role (tìm trong block role hiện tại)
       const roleSkillsRegex = new RegExp(
-        `^  ${role}:[\\s\\S]*?skills:[[:space:]]*([^#]*)$`,
+        `^  ${safeRole}:[\\s\\S]*?skills:[[:space:]]*([^#]*)$`,
         'm',
       );
       const skillsMatch = content.match(roleSkillsRegex);
@@ -78,7 +80,7 @@ export class ConfigReader {
 
       // plugins cho role
       const rolePluginsRegex = new RegExp(
-        `^  ${role}:[\\s\\S]*?plugins:[[:space:]]*([^#]*)$`,
+        `^  ${safeRole}:[\\s\\S]*?plugins:[[:space:]]*([^#]*)$`,
         'm',
       );
       const pluginsMatch = content.match(rolePluginsRegex);

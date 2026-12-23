@@ -122,6 +122,9 @@ vi.mock('simple-git', () => {
       raw: gitRaw,
       revparse: gitRevparse,
       merge: vi.fn().mockResolvedValue(undefined),
+      fetch: vi.fn().mockResolvedValue(undefined),
+      checkout: vi.fn().mockResolvedValue(undefined),
+      push: vi.fn().mockResolvedValue(undefined),
     })),
   };
 });

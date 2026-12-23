@@ -93,7 +93,11 @@ export interface PoFlowDeps {
     };
   };
   isWriteUser(user: string): Promise<boolean>;
-  invokeRole(role: string, input: string): Promise<string>;
+  invokeRole(
+    role: string,
+    input: string,
+    allowedPaths?: Set<string>,
+  ): Promise<string>;
   stateLoad(issue: number): Promise<StateProps>;
   stateSave(json: string, issue: number): Promise<void>;
 }
@@ -289,6 +293,17 @@ export class PoFlow {
       return;
     }
 
+    // Compute allowed paths for conflict resolution (only files under docs/).
+    const allowedPaths = new Set<string>();
+    try {
+      const entries = fs.readdirSync(docs, { recursive: true });
+      for (const entry of entries) {
+        allowedPaths.add(path.join(docs, String(entry)));
+      }
+    } catch {
+      // If docs doesn't exist yet, allow nothing (will be handled by gate).
+    }
+
     let mergeResult: { squashSha: string; prNumber: number };
     try {
       mergeResult = await PoFlowMerge.mergeWithConflictResolution(
@@ -298,6 +313,7 @@ export class PoFlow {
         working,
         owner,
         repo,
+        allowedPaths,
       );
     } catch (err: unknown) {
       await this.rejectAccept(issue, String(err));

@@ -95,6 +95,16 @@ def analyze(lines):
     return classes, fns
 
 
+def find_repo_root(start_path: str) -> str:
+    """Find the repository root by looking for .git directory."""
+    current = os.path.abspath(start_path)
+    while current != os.path.dirname(current):
+        if os.path.isdir(os.path.join(current, ".git")):
+            return current
+        current = os.path.dirname(current)
+    return os.getcwd()
+
+
 def main():
     raw = sys.stdin.read()
     try:
@@ -106,7 +116,10 @@ def main():
     if not file_path or not is_ts(file_path) or is_exempt(file_path):
         return 0
 
-    abs_path = os.path.abspath(file_path)
+    # Resolve file_path against repo root, not arbitrary cwd
+    repo_root = find_repo_root(os.getcwd())
+    # If file_path is already absolute, use it; else resolve relative to repo root
+    abs_path = file_path if os.path.isabs(file_path) else os.path.join(repo_root, file_path)
     try:
         with open(abs_path, "r", encoding="utf-8") as f:
             lines = f.read().splitlines()

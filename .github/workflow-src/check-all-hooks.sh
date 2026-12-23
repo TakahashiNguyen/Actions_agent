@@ -8,18 +8,22 @@ SIZE_HOOK="$ROOT/.claude/hooks/file-size-check.py"
 
 has_error=0
 
-# Danh sách files cần kiểm tra
-files=$(find src tests -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' | grep -v node_modules | grep -v dist)
+# Danh sách files cần kiểm tra - dùng array để tránh lỗi split filename có space
+# find với parentheses nhóm các -name, sau đó grep -v
+mapfile -t files < <(
+  find src tests \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \) \
+    -not -path '*/node_modules/*' -not -path '*/dist/*' 2>/dev/null
+)
 
 echo "=== Đang kiểm tra từng hook ==="
 
-for f in $files; do
+for f in "${files[@]}"; do
   # Bỏ qua nếu file không tồn tại
   [ -f "$f" ] || continue
-  
+
   # Tạo payload json cho tool hook
   payload="{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$f\"}}"
-  
+
   # Chạy OOP check
   if [[ "$f" == *.ts || "$f" == *.tsx ]]; then
     echo "$payload" | python3 "$OOP_HOOK" >/dev/null 2>&1

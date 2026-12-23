@@ -41,7 +41,7 @@ describe('BackoffScheduler', () => {
     expect(t).toBeLessThanOrEqual(10);
   });
 
-  it('giới hạn tối đa maxSleepSeconds', () => {
+  it('cap at maxSleepSeconds', () => {
     const scheduler = new BackoffScheduler({ maxSleepSeconds: 30 });
     expect(scheduler.compute(100, 10)).toBe(30);
   });

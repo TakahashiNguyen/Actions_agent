@@ -35,11 +35,14 @@ export class ToolRunner {
    * Kiểm tra lệnh git push có vi phạm quy tắc không:
    * - remote phải là 'origin'
    * - không được push branch protected (main/master/develop/release/*)
-   * - refspec không được chứa force flag
+   * - refspec không được chứa force flag (e.g., +branch, +branch:branch)
    */
   public static checkPushSpec(spec: string): string | null {
-    const parts = spec.split(':');
-    const ref = parts.length === 2 ? parts[1] : spec;
+    // Detect force prefix before splitting
+    const isForce = spec.startsWith('+');
+    const cleanSpec = isForce ? spec.slice(1) : spec;
+    const parts = cleanSpec.split(':');
+    const ref = parts.length === 2 ? parts[1] : cleanSpec;
     const branch = ref.replace(/^refs\/heads\//, '');
     if (branch === '') {
       return `refspec push không hợp lệ: '${spec}'`;
@@ -47,7 +50,7 @@ export class ToolRunner {
     if (this.isProtectedBranch(branch)) {
       return `Cấm push vào branch protected: '${branch}'`;
     }
-    if (spec.includes('+')) {
+    if (isForce) {
       return `Cấm force push trong refspec: '${spec}'`;
     }
     return null;
@@ -213,6 +216,7 @@ export class ToolRunner {
     toolName: string,
     input: Record<string, unknown>,
     octokit?: Octokit,
+    allowedPaths?: Set<string>,
   ): Promise<string> {
     if (toolName === 'run_git_command') {
       const args = input.args;
@@ -245,7 +249,7 @@ export class ToolRunner {
 
     if (toolName === 'write_file') {
       try {
-        return await this.writeFileTool(input);
+        return await this.writeFileTool(input, allowedPaths);
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         return `Lỗi: ${message}`;

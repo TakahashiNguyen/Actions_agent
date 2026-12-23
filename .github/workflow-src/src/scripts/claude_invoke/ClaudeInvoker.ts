@@ -21,6 +21,7 @@ const DEFAULT_MAX_TOKENS = 4096;
 export interface ClaudeInvokerOptions {
   role: string;
   userInput: string | undefined;
+  allowedPaths?: Set<string>;
 }
 
 export class ClaudeInvoker {
@@ -306,6 +307,9 @@ export class ClaudeInvoker {
                 toolBlock.name,
                 recordInput,
                 octokit,
+                toolBlock.name === 'write_file'
+                  ? this.options.allowedPaths
+                  : undefined,
               );
 
               toolResults.push({

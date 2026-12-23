@@ -292,7 +292,54 @@ export class JobCommands extends CliCommands {
     const body = process.env.ISSUE_BODY ?? '';
     const input = `Issue #${issue}: ${title} | Body: ${body}`;
     const output = await this.invokeRole('intake', input);
+
+    // Post intake output + state INTAKE as single bot comment
+    const state = CliCommands.initialPhaseState(
+      issue,
+      StatePhase.INTAKE,
+      'intake-job',
+    );
+    await this.store.postWithState(output, state, issue);
+
+    // Apply sdlc:intake label
+    const [owner, repo] = this.splitRepository();
+    await this.octokit.rest.issues.addLabels({
+      owner,
+      repo,
+      issue_number: issue,
+      labels: ['sdlc:intake'],
+    });
+
+    // Create integration branch issue-<issue>/integration from default branch
+    const integrationBranch = `issue-${issue}/integration`;
+    const defaultBranch = process.env.DEFAULT_BRANCH ?? 'main';
+    await this.createIntegrationBranch(issue, integrationBranch, defaultBranch);
+
+    console.log(
+      `::notice::Đã đăng phân tích intake + state (marker comment), gắn label sdlc:intake và tạo nhánh ${integrationBranch} cho issue #${issue}.`,
+    );
     process.stdout.write(`${output}\n`);
+  }
+
+  /** Create/update integration branch issue-<issue>/integration from default branch and push to remote. */
+  private async createIntegrationBranch(
+    issue: number,
+    branch: string,
+    defaultBranch: string,
+  ): Promise<void> {
+    const { simpleGit } = await import('simple-git');
+    const git = simpleGit(process.cwd());
+    await git.addConfig('user.name', 'github-actions[bot]');
+    await git.addConfig(
+      'user.email',
+      '41898282+github-actions[bot]@users.noreply.github.com',
+    );
+    await git.fetch('origin', defaultBranch);
+    await git.checkout(['-B', branch, `origin/${defaultBranch}`]);
+    await git.push('origin', branch);
+    console.log(
+      `::notice::Đã tạo nhánh tích hợp ${branch} từ ${defaultBranch} cho issue #${issue}.`,
+    );
   }
 
   /**
@@ -308,7 +355,9 @@ export class JobCommands extends CliCommands {
     const solution = process.env.SOLUTION ?? '';
     const mergeBaseBranch =
       ConfigReader.getMergeBaseBranch() ?? process.env.MERGE_BASE_BRANCH ?? '';
-    const solutionNum = solution.replace('sol-', '');
+    const solutionNum = solution.startsWith('sol-')
+      ? solution.slice(4)
+      : solution;
     // MergeBaseBranch = nhánh tích hợp issue-<n>/integration (contract mới).
     const input = `Issue #${issue}: ${title} | Body: ${body} | Comment: ${commentBody} | Command: ${command} | Solution: ${solution} | SolutionNum: ${solutionNum} | MergeBaseBranch: ${mergeBaseBranch || PoComment.integrationBranch(issue)}`;
 

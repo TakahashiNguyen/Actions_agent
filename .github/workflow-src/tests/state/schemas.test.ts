@@ -23,9 +23,8 @@ describe('validation/schemas (ValidCommands)', () => {
   });
 
   it('infer type ValidCommand chứa các lệnh', () => {
-    type ValidCommand = z.infer<typeof ValidCommands>;
-    const cmd: ValidCommand = '/dev';
-    expect(validCommands).toContain(cmd);
+    expect(ValidCommands.parse('/dev')).toBe('/dev');
+    expect(ValidCommands.parse('/merge')).toBe('/merge');
   });
 
   it('từ chối lệnh không hợp lệ', () => {

@@ -20,6 +20,7 @@ export class PoFlowMerge {
   /**
    * Tạo PR từ working → integration, squash merge, tự gỡ conflict nếu cần.
    * Trả về squashSha và prNumber nếu thành công, throw nếu fail hết retry.
+   * allowedPaths: tập hợp file paths được phép ghi (dùng cho write_file confinement).
    */
   static async mergeWithConflictResolution(
     deps: PoFlowDeps,
@@ -28,6 +29,7 @@ export class PoFlowMerge {
     working: string,
     owner: string,
     repo: string,
+    allowedPaths?: Set<string>,
   ): Promise<MergeResult> {
     // Tạo PR
     const pr = await deps.Octokit.rest.pulls.create({
@@ -64,6 +66,7 @@ export class PoFlowMerge {
           issue,
           integration,
           working,
+          allowedPaths,
         );
         if (!resolved.ok) {
           throw new Error(resolved.reason);
@@ -76,12 +79,14 @@ export class PoFlowMerge {
 
   /**
    * Gỡ conflict bằng Claude trong repo rehearsal, commit+push nhánh PO.
+   * allowedPaths: tập hợp file paths được phép ghi (dùng cho write_file confinement).
    */
   static async resolveConflict(
     deps: PoFlowDeps,
     issue: number,
     integration: string,
     working: string,
+    allowedPaths?: Set<string>,
   ): Promise<{ ok: boolean; reason: string }> {
     const probe = `sdlc/po-issue-${issue}-conflict-probe`;
     try {
@@ -118,7 +123,7 @@ export class PoFlowMerge {
           `Dùng write_file ghi nội dung đã giải quyết cho ĐÚNG các file này, ` +
           `không sửa file khác, không chạy git (CLI commit+push nhánh ${working}).`;
         try {
-          await deps.invokeRole('po', prompt);
+          await deps.invokeRole('po', prompt, allowedPaths);
         } catch (err: unknown) {
           await git.raw(['merge', '--abort']).catch(() => {
             /* probe branch */

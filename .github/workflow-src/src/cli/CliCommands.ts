@@ -109,7 +109,11 @@ export class CliCommands {
   }
 
   /** Gọi Claude (setup + invoke) cho một role, in output role ra stdout. */
-  async invokeRole(role: string, input: string): Promise<string> {
+  async invokeRole(
+    role: string,
+    input: string,
+    allowedPaths?: Set<string>,
+  ): Promise<string> {
     const setup = await new ClaudeSetupOrchestrator({ role }).run();
     if (!setup.isSuccess()) {
       const problems = [...setup.getErrors(), ...setup.getWarnings()];
@@ -117,7 +121,7 @@ export class CliCommands {
         `Lỗi: setup role ${role} thất bại: ${problems.join(' | ') || 'xem log'}`,
       );
     }
-    const invoker = new ClaudeInvoker({ role, userInput: input });
+    const invoker = new ClaudeInvoker({ role, userInput: input, allowedPaths });
     const result = await invoker.invoke();
     if (!result.success) {
       throw new Error(

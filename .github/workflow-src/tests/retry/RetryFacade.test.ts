@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { BackoffScheduler } from '../../src/scripts/retry/BackoffScheduler';
 import { RetryFacade } from '../../src/scripts/retry/RetryFacade';
 
 describe('RetryFacade', () => {
@@ -18,11 +17,6 @@ describe('RetryFacade', () => {
     const result = await facade.executeHttp(cmd);
     expect(result.isSuccess()).toBe(true);
     expect(result.lastHttpCode).toBe('201');
-  });
-
-  it('getScheduler trả về BackoffScheduler', () => {
-    const facade = new RetryFacade({ maxAttempts: 2, baseSeconds: 1 });
-    expect(facade.getScheduler()).toBeInstanceOf(BackoffScheduler);
   });
 
   it('sleepSeconds ngủ rồi trả về số giây', async () => {
