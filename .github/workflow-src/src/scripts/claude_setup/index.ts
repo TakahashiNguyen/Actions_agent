@@ -16,7 +16,6 @@ export type { SetupResultProps } from './SetupResult';
 export type { ClaudeSetupOrchestratorProps } from './ClaudeSetupOrchestrator';
 export { ClaudeSetupOrchestrator } from './ClaudeSetupOrchestrator';
 
-
 if (require.main === module) {
   const role = process.argv[2];
   if (!role) {

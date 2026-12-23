@@ -50,7 +50,6 @@ describe('PoComment.poAcceptRequested (Q4)', () => {
   });
 });
 
-
 describe('PoComment nhánh/docs', () => {
   it('contract branches và docs dir (Q1)', () => {
     expect(PoComment.integrationBranch(7)).toBe('issue-7/integration');
