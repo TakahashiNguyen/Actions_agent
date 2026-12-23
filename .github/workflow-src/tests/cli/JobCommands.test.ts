@@ -342,6 +342,8 @@ describe('JobCommands.intake', () => {
       success: true,
       output: 'intake result',
     });
+    mocks.postWithState.mockResolvedValue(undefined);
+    mocks.addLabels.mockResolvedValue({ data: {} });
     const write = vi
       .spyOn(process.stdout, 'write')
       .mockImplementation(() => true);
@@ -349,6 +351,39 @@ describe('JobCommands.intake', () => {
     await job.intake();
     expect(mocks.invokerInvoke).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith('intake result\n');
+  });
+  it('posts intake output + state INTAKE and adds sdlc:intake label', async () => {
+    mocks.invokerInvoke.mockResolvedValue({
+      success: true,
+      output: 'phân tích issue',
+    });
+    mocks.postWithState.mockResolvedValue(undefined);
+    mocks.addLabels.mockResolvedValue({ data: {} });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    const job = newJob();
+    await job.intake();
+    // postWithState called with output, state (phase INTAKE), issue
+    expect(mocks.postWithState).toHaveBeenCalledTimes(1);
+    const [postOutput, postState, postIssue] =
+      mocks.postWithState.mock.calls[0];
+    expect(postOutput).toBe('phân tích issue');
+    expect(postState.phase).toBe('intake');
+    expect(postState.updated_by).toBe('intake-job');
+    expect(postIssue).toBe(1);
+    // addLabels called with sdlc:intake
+    expect(mocks.addLabels).toHaveBeenCalledWith({
+      owner: 'owner',
+      repo: 'repo',
+      issue_number: 1,
+      labels: ['sdlc:intake'],
+    });
+    // notice logged
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('::notice::'));
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('sdlc:intake'));
+    expect(write).toHaveBeenCalledWith('phân tích issue\n');
   });
 });
 
