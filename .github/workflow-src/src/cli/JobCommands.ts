@@ -419,3 +419,4 @@ export class JobCommands extends CliCommands {
     console.log(`::notice::Đã tăng remediation_rounds cho ${key}.`);
   }
 }
+// trigger
