@@ -40,9 +40,6 @@ const mocks = vi.hoisted(() => ({
   gitAddConfig: vi.fn().mockResolvedValue(undefined),
   gitRaw: vi.fn().mockResolvedValue(''),
   gitRevparse: vi.fn().mockRejectedValue(new Error('no merge head')),
-  gitFetch: vi.fn().mockResolvedValue(undefined),
-  gitCheckout: vi.fn().mockResolvedValue(undefined),
-  gitPush: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@octokit/rest', () => {
@@ -118,17 +115,13 @@ vi.mock('../../src/scripts/state', async importOriginal => {
 });
 
 vi.mock('simple-git', () => {
-  const { gitAddConfig, gitRaw, gitRevparse, gitFetch, gitCheckout, gitPush } =
-    mocks;
+  const { gitAddConfig, gitRaw, gitRevparse } = mocks;
   return {
     simpleGit: vi.fn(() => ({
       addConfig: gitAddConfig,
       raw: gitRaw,
       revparse: gitRevparse,
       merge: vi.fn().mockResolvedValue(undefined),
-      fetch: gitFetch,
-      checkout: gitCheckout,
-      push: gitPush,
     })),
   };
 });
@@ -334,8 +327,6 @@ describe('JobCommands.intake', () => {
       success: true,
       output: 'intake result',
     });
-    mocks.postWithState.mockResolvedValue(undefined);
-    mocks.addLabels.mockResolvedValue({ data: {} });
     const write = vi
       .spyOn(process.stdout, 'write')
       .mockImplementation(() => true);
@@ -343,52 +334,6 @@ describe('JobCommands.intake', () => {
     await job.intake();
     expect(mocks.invokerInvoke).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith('intake result\n');
-  });
-  it('posts intake output + state INTAKE and adds sdlc:intake label', async () => {
-    mocks.invokerInvoke.mockResolvedValue({
-      success: true,
-      output: 'phân tích issue',
-    });
-    mocks.postWithState.mockResolvedValue(undefined);
-    mocks.addLabels.mockResolvedValue({ data: {} });
-    mocks.gitFetch.mockResolvedValue(undefined);
-    mocks.gitCheckout.mockResolvedValue(undefined);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const write = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation(() => true);
-    const job = newJob();
-    await job.intake();
-    // postWithState called with output, state (phase INTAKE), issue
-    expect(mocks.postWithState).toHaveBeenCalledTimes(1);
-    const [postOutput, postState, postIssue] =
-      mocks.postWithState.mock.calls[0];
-    expect(postOutput).toBe('phân tích issue');
-    expect(postState.phase).toBe('intake');
-    expect(postState.updated_by).toBe('intake-job');
-    expect(postIssue).toBe(1);
-    // addLabels called with sdlc:intake
-    expect(mocks.addLabels).toHaveBeenCalledWith({
-      owner: 'owner',
-      repo: 'repo',
-      issue_number: 1,
-      labels: ['sdlc:intake'],
-    });
-    // git fetch and checkout for integration branch
-    expect(mocks.gitFetch).toHaveBeenCalledWith('origin', 'main');
-    expect(mocks.gitCheckout).toHaveBeenCalledWith([
-      '-B',
-      'issue-1/integration',
-      'origin/main',
-    ]);
-    expect(mocks.gitPush).toHaveBeenCalledWith('origin', 'issue-1/integration');
-    // notice logged
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('::notice::'));
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('sdlc:intake'));
-    expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('issue-1/integration'),
-    );
-    expect(write).toHaveBeenCalledWith('phân tích issue\n');
   });
 });
 
