@@ -83,13 +83,21 @@ vi.mock('../../src/scripts/claude_setup', () => {
 });
 
 vi.mock('../../src/scripts/claude_invoke', () => {
-  const { invokerInvoke } = mocks;
+  const { invokerInvoke, invokerCtor } = mocks;
   class ClaudeInvoker {
+    constructor(opts: { role: string; userInput: string }) {
+      invokerCtor?.(opts);
+    }
     async invoke() {
       return invokerInvoke();
     }
   }
-  return { ClaudeInvoker };
+  class ConfigReader {
+    static getMergeBaseBranch(): string | undefined {
+      return process.env.MERGE_BASE_BRANCH;
+    }
+  }
+  return { ClaudeInvoker, ConfigReader };
 });
 
 vi.mock('../../src/scripts/state', async importOriginal => {

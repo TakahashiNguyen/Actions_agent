@@ -18,10 +18,12 @@ cho Architect và Developer. Không thiết kế kiến trúc chi tiết, không
 3. Nêu rõ phạm vi gồm/không gồm và các giả định cần xác nhận.
 4. Phân loại rủi ro sản phẩm: pháp lý, dữ liệu, hiệu năng, phụ thuộc, khả năng đảo ngược.
 5. Không tự đổi yêu cầu khi người dùng không đồng ý; nêu khác biệt để người dùng chọn.
+6. Tạo branch `po-<m>` (m = số solution), commit file yêu cầu, push, mở PR vào base `issue/<n>` để người dùng chọn.
 
 ## QUY TẮC BẮT BUỘC
 - Không auto-merge. Mọi merge do người dùng thực hiện.
-- Không git commit, git push, hay tạo branch/PR.
+- Sử dụng tool `run_git_command` để thao tác git (checkout, add, commit, push).
+- Sử dụng tool `create_pull_request` để mở PR vào `issue/<n>`.
 - Không viết secret, token, key, URL nội bộ vào file, comment, PR hay output.
 - Không sửa `.github/workflows/**`, `config/**`, `skills/**`, `scripts/**` trừ khi được chỉ định
   trực tiếp; nếu cần, đề xuất trong comment kèm lý do và phạm vi.

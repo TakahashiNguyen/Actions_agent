@@ -89,6 +89,7 @@ jobs:
       issue_number: ${{ steps.parse.outputs.issue_number }}
       command: ${{ steps.parse.outputs.command }}
       is_bot: ${{ steps.parse.outputs.is_bot }}
+      merge_base_branch: ${{ steps.parse.outputs.merge_base_branch }}
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
@@ -207,7 +208,7 @@ jobs:
       }}
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
       issues: write
     strategy:
@@ -229,6 +230,41 @@ jobs:
           name: sdlc-dist
           path: .github/workflow-src
 
+      - name: Create issue branch if not exists
+        env:
+          SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          MERGE_BASE_BRANCH: ${{ needs.parse.outputs.merge_base_branch || '' }}
+        run: |
+          node -e "
+            const issue = process.env.SDLC_ISSUE_NUMBER;
+            const defaultBranch = process.env.DEFAULT_BRANCH;
+            const mergeBaseBranch = process.env.MERGE_BASE_BRANCH || defaultBranch;
+            const issueBranch = 'issue/' + issue;
+
+            // Configure git
+            await import('node:child_process').then(cp => {
+              cp.execSync('git config user.name \"github-actions[bot]\"', { stdio: 'inherit' });
+              cp.execSync('git config user.email \"41898282+github-actions[bot]@users.noreply.github.com\"', { stdio: 'inherit' });
+            });
+
+            // Fetch base branch
+            await import('node:child_process').then(cp => {
+              cp.execSync('git fetch origin ' + mergeBaseBranch, { stdio: 'inherit' });
+            });
+
+            // Create issue branch from merge_base_branch if not exists
+            const { execSync } = await import('node:child_process');
+            try {
+              execSync('git rev-parse --verify ' + issueBranch, { stdio: 'ignore' });
+              console.log('Branch ' + issueBranch + ' already exists');
+            } catch {
+              execSync('git checkout -b ' + issueBranch + ' origin/' + mergeBaseBranch, { stdio: 'inherit' });
+              execSync('git push -u origin ' + issueBranch, { stdio: 'inherit' });
+              console.log('Created and pushed branch ' + issueBranch);
+            }
+          "
+
       - name: Load state (read-only; role jobs phải không ghi state)
         env:
           SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
@@ -242,6 +278,7 @@ jobs:
           ISSUE_TITLE: ${{ github.event.issue.title || '' }}
           ISSUE_BODY: ${{ github.event.issue.body || '' }}
           SOLUTION: ${{ matrix.solution }}
+          MERGE_BASE_BRANCH: ${{ needs.parse.outputs.merge_base_branch || '' }}
         run: |
           node "${CLI}" run-roles
 
