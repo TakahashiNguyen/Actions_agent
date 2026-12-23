@@ -11,9 +11,10 @@ import { ModelResolver } from './ModelResolver';
 
 const TEST_CONFIG_DIR = '/tmp/test_config_cli';
 
-function setupTestConfig(): string {
-  fs.mkdirSync(TEST_CONFIG_DIR, { recursive: true });
-  const config = `# SDLC agent workflow configuration.
+export class ClaudeInvokeSelfCheck {
+  public static setupTestConfig(): string {
+    fs.mkdirSync(TEST_CONFIG_DIR, { recursive: true });
+    const config = `# SDLC agent workflow configuration.
 
 default_model: auto
 max_turns: 40
@@ -22,17 +23,18 @@ models_override: {}
 skills: {}
 plugins: {}
 `.trim();
-  const p = path.join(TEST_CONFIG_DIR, 'sdlc.config.yml');
-  fs.writeFileSync(p, config);
-  return p;
-}
+    const p = path.join(TEST_CONFIG_DIR, 'sdlc.config.yml');
+    fs.writeFileSync(p, config);
+    return p;
+  }
 
-function cleanup(): void {
-  fs.rmSync(TEST_CONFIG_DIR, { recursive: true });
+  public static cleanup(): void {
+    fs.rmSync(TEST_CONFIG_DIR, { recursive: true });
+  }
 }
 
 // Override ConfigReader (static readonly) trỏ tới config test
-const configPath = setupTestConfig();
+const configPath = ClaudeInvokeSelfCheck.setupTestConfig();
 ConfigReader.configPath = configPath;
 
 try {
@@ -65,7 +67,7 @@ try {
     process.cwd(),
     '.github/config/sdlc.config.yml',
   );
-  cleanup();
+  ClaudeInvokeSelfCheck.cleanup();
 }
 
 // --- Test ModelResolver ---

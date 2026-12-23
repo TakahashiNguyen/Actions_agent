@@ -18,20 +18,6 @@ export type PluginRunner = (
   args: string[],
 ) => Promise<{ ok: boolean; error?: string }>;
 
-const defaultRunner: PluginRunner = (cmd, args) =>
-  new Promise(resolve => {
-    cp.execFile(cmd, args, { timeout: INSTALL_TIMEOUT_MS }, error => {
-      if (error) {
-        resolve({
-          ok: false,
-          error: `Cài plugin thất bại: ${error.message}`,
-        });
-      } else {
-        resolve({ ok: true });
-      }
-    });
-  });
-
 export interface PluginInstallerProps {
   acceptCommandMap?: AcceptCommandMap;
   /** Binary CLI dùng để cài plugin (mặc định `claude`). */
@@ -50,10 +36,24 @@ export class PluginInstaller {
   private readonly cmd: string;
   private readonly run: PluginRunner;
 
+  private static defaultRunner: PluginRunner = (cmd, args) =>
+    new Promise(resolve => {
+      cp.execFile(cmd, args, { timeout: INSTALL_TIMEOUT_MS }, error => {
+        if (error) {
+          resolve({
+            ok: false,
+            error: `Cài plugin thất bại: ${error.message}`,
+          });
+        } else {
+          resolve({ ok: true });
+        }
+      });
+    });
+
   constructor(props: PluginInstallerProps = {}) {
     this.acceptCommandMap = props.acceptCommandMap ?? new AcceptCommandMap();
     this.cmd = props.cmd ?? 'claude';
-    this.run = props.run ?? defaultRunner;
+    this.run = props.run ?? PluginInstaller.defaultRunner;
   }
 
   async install(

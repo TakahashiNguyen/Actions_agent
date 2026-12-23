@@ -12,84 +12,83 @@ export interface ConfigReaderConfig {
   plugins: Record<string, string[]>;
 }
 
-/** Helper: lấy giá trị key đơn giản từ nội dung YAML (không có nested block) */
-function getSimpleKey(content: string, key: string): string | null {
-  const regex = new RegExp(`^${key}:[[:space:]]*([^#]*)$`, 'm');
-  const match = content.match(regex);
-  return match ? match[1].trim() : null;
-}
-
-/** Helper: parse chuỗi list cách bằng khoảng trắng (có thể có dấu kép) */
-function parseStringList(value: string): string[] {
-  if (!value) return [];
-  // Xử lý dấu kép và tách bằng khoảng trắng
-  const cleaned = value.replace(/^"|"$/g, '').trim();
-  return cleaned.split(/\s+/).filter(s => s.length > 0);
-}
-
-/** Helper: tìm block role trong content YAML */
-function findRoleBlocks(content: string): RegExpMatchArray[] {
-  const roleRegex = /^ {2}(\w+):[\s\S]*?(?=^ {2}\w+:|$)/gm;
-  const blocks: RegExpMatchArray[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = roleRegex.exec(content)) !== null) {
-    blocks.push(match);
+export class ConfigReader {
+  /** Helper: lấy giá trị key đơn giản từ nội dung YAML (không có nested block) */
+  private static getSimpleKey(content: string, key: string): string | null {
+    const regex = new RegExp(`^${key}:[[:space:]]*([^#]*)$`, 'm');
+    const match = content.match(regex);
+    return match ? match[1].trim() : null;
   }
-  return blocks;
-}
 
-/** Phân tích models_override và skills/plugins cho từng role */
-function parseRoleBlocks(content: string): {
-  modelsOverride: Record<string, string>;
-  skills: Record<string, string[]>;
-  plugins: Record<string, string[]>;
-} {
-  const modelsOverride: Record<string, string> = {};
-  const skills: Record<string, string[]> = {};
-  const plugins: Record<string, string[]> = {};
+  /** Helper: parse chuỗi list cách bằng khoảng trắng (có thể có dấu kép) */
+  private static parseStringList(value: string): string[] {
+    if (!value) return [];
+    // Xử lý dấu kép và tách bằng khoảng trắng
+    const cleaned = value.replace(/^"|"$/g, '').trim();
+    return cleaned.split(/\s+/).filter(s => s.length > 0);
+  }
 
-  const blocks = findRoleBlocks(content);
+  /** Helper: tìm block role trong content YAML */
+  private static findRoleBlocks(content: string): RegExpMatchArray[] {
+    const roleRegex = /^ {2}(\w+):[\s\S]*?(?=^ {2}\w+:|$)/gm;
+    const blocks: RegExpMatchArray[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = roleRegex.exec(content)) !== null) {
+      blocks.push(match);
+    }
+    return blocks;
+  }
 
-  for (const block of blocks) {
-    const role = String(block[1]);
-    const blockText = String(block[0]);
+  /** Phân tích models_override và skills/plugins cho từng role */
+  private static parseRoleBlocks(content: string): {
+    modelsOverride: Record<string, string>;
+    skills: Record<string, string[]>;
+    plugins: Record<string, string[]>;
+  } {
+    const modelsOverride: Record<string, string> = {};
+    const skills: Record<string, string[]> = {};
+    const plugins: Record<string, string[]> = {};
 
-    // models_override cho role - tìm dòng "model: value" bên trong block role
-    const modelRegex = /^ {4}model:\s*([^\s#]+)/gm;
-    let modelMatch: RegExpExecArray | null;
-    while ((modelMatch = modelRegex.exec(blockText)) !== null) {
-      // value có thể trong dấu kép
-      const val = modelMatch[1].replace(/^"|"$/g, '').trim();
-      if (val && val !== 'auto') {
-        modelsOverride[role] = val;
+    const blocks = this.findRoleBlocks(content);
+
+    for (const block of blocks) {
+      const role = String(block[1]);
+      const blockText = String(block[0]);
+
+      // models_override cho role - tìm dòng "model: value" bên trong block role
+      const modelRegex = /^ {4}model:\s*([^\s#]+)/gm;
+      let modelMatch: RegExpExecArray | null;
+      while ((modelMatch = modelRegex.exec(blockText)) !== null) {
+        // value có thể trong dấu kép
+        const val = modelMatch[1].replace(/^"|"$/g, '').trim();
+        if (val && val !== 'auto') {
+          modelsOverride[role] = val;
+        }
+      }
+
+      // skills cho role (tìm trong block role hiện tại)
+      const roleSkillsRegex = new RegExp(
+        `^  ${role}:[\\s\\S]*?skills:[[:space:]]*([^#]*)$`,
+        'm',
+      );
+      const skillsMatch = content.match(roleSkillsRegex);
+      if (skillsMatch && skillsMatch[1]) {
+        skills[role] = this.parseStringList(skillsMatch[1]);
+      }
+
+      // plugins cho role
+      const rolePluginsRegex = new RegExp(
+        `^  ${role}:[\\s\\S]*?plugins:[[:space:]]*([^#]*)$`,
+        'm',
+      );
+      const pluginsMatch = content.match(rolePluginsRegex);
+      if (pluginsMatch && pluginsMatch[1]) {
+        plugins[role] = this.parseStringList(pluginsMatch[1]);
       }
     }
 
-    // skills cho role (tìm trong block role hiện tại)
-    const roleSkillsRegex = new RegExp(
-      `^  ${role}:[\\s\\S]*?skills:[[:space:]]*([^#]*)$`,
-      'm',
-    );
-    const skillsMatch = content.match(roleSkillsRegex);
-    if (skillsMatch && skillsMatch[1]) {
-      skills[role] = parseStringList(skillsMatch[1]);
-    }
-
-    // plugins cho role
-    const rolePluginsRegex = new RegExp(
-      `^  ${role}:[\\s\\S]*?plugins:[[:space:]]*([^#]*)$`,
-      'm',
-    );
-    const pluginsMatch = content.match(rolePluginsRegex);
-    if (pluginsMatch && pluginsMatch[1]) {
-      plugins[role] = parseStringList(pluginsMatch[1]);
-    }
+    return { modelsOverride, skills, plugins };
   }
-
-  return { modelsOverride, skills, plugins };
-}
-
-export class ConfigReader {
   /** Override cho test (mặc định null -> tự resolve). */
   private static configPathOverrideValue: string | null = null;
 
@@ -134,14 +133,14 @@ export class ConfigReader {
     const content = fs.readFileSync(ConfigReader.configPath, 'utf-8');
 
     return {
-      defaultModel: getSimpleKey(content, 'default_model') ?? 'auto',
+      defaultModel: this.getSimpleKey(content, 'default_model') ?? 'auto',
       modelsOverride: {},
       maxTurns: (() => {
-        const v = getSimpleKey(content, 'max_turns');
+        const v = this.getSimpleKey(content, 'max_turns');
         return v !== undefined && v !== null ? parseInt(v, 10) : 40;
       })(),
       timeoutMinutes: (() => {
-        const v = getSimpleKey(content, 'timeout_minutes');
+        const v = this.getSimpleKey(content, 'timeout_minutes');
         return v !== undefined && v !== null ? parseInt(v, 10) : 30;
       })(),
       skills: {},
@@ -156,7 +155,7 @@ export class ConfigReader {
     plugins: Record<string, string[]>;
   } {
     const content = fs.readFileSync(ConfigReader.configPath, 'utf-8');
-    return parseRoleBlocks(content);
+    return this.parseRoleBlocks(content);
   }
 
   /** Lấy default model từ config */
@@ -198,7 +197,7 @@ export class ConfigReader {
   /** Lấy branch đích cho lệnh /merge (được ghi đè bằng merge_base_branch trong config, rỗng -> default_branch). */
   public static getMergeBaseBranch(): string | null {
     const content = fs.readFileSync(ConfigReader.configPath, 'utf-8');
-    const v = getSimpleKey(content, 'merge_base_branch');
+    const v = this.getSimpleKey(content, 'merge_base_branch');
     return v ?? null;
   }
 }

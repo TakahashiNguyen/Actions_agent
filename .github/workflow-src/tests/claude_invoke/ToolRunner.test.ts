@@ -1,7 +1,7 @@
 import { Octokit } from '@octokit/rest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runTool } from '../../src/scripts/claude_invoke/ToolRunner';
+import { ToolRunner } from '../../src/scripts/claude_invoke/ToolRunner';
 
 const mocks = vi.hoisted(() => ({
   pullsCreate: vi.fn(),
@@ -48,22 +48,22 @@ afterEach(() => {
 
 describe('ToolRunner.runTool — validate & error paths', () => {
   it('trả lỗi khi tool không xác định', async () => {
-    const out = await runTool('nope', ['x']);
+    const out = await ToolRunner.runTool('nope', ['x']);
     expect(out).toMatch(/Lỗi: tool không xác định/);
   });
 
   it('run_git_command: thiếu subcommand -> trả lỗi', async () => {
-    const out = await runTool('run_git_command', []);
+    const out = await ToolRunner.runTool('run_git_command', []);
     expect(out).toMatch(/run_git_command cần args là mảng string/);
     expect(mocks.execFile).not.toHaveBeenCalled();
   });
 
   it('run_git_command: flag nguy hiểm bị chặn, không chạy git', async () => {
-    const out1 = await runTool('run_git_command', {
+    const out1 = await ToolRunner.runTool('run_git_command', {
       args: ['push', '--force', 'origin'],
     });
     expect(out1).toMatch(/Cấm flag nguy hiểm/);
-    const out2 = await runTool('run_git_command', {
+    const out2 = await ToolRunner.runTool('run_git_command', {
       args: ['commit', '--amend'],
     });
     expect(out2).toMatch(/Cấm flag nguy hiểm/);
@@ -72,13 +72,15 @@ describe('ToolRunner.runTool — validate & error paths', () => {
 
   it('run_git_command: git lỗi -> trả lỗi kèm stderr', async () => {
     gitFail('boom', 'fatal: not a git repository');
-    const out = await runTool('run_git_command', { args: ['status'] });
+    const out = await ToolRunner.runTool('run_git_command', {
+      args: ['status'],
+    });
     expect(out).toMatch(/Lệnh git thất bại/);
   });
 
   it('run_git_command: thành công, argv được mask credential', async () => {
     gitOk('abc1234');
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['commit', '-m', 'https://user:secret@host'],
     });
     expect(out).toBe('abc1234');
@@ -90,7 +92,7 @@ describe('ToolRunner.runTool — validate & error paths', () => {
 
 describe('ToolRunner.runTool — create_pull_request', () => {
   it('thiếu octokit -> trả lỗi', async () => {
-    const out = await runTool('create_pull_request', {
+    const out = await ToolRunner.runTool('create_pull_request', {
       owner: 'o',
       repo: 'r',
       title: 't',
@@ -103,7 +105,7 @@ describe('ToolRunner.runTool — create_pull_request', () => {
 
   it('thiếu đủ args -> trả lỗi', async () => {
     const octokit = new Octokit();
-    const out = await runTool(
+    const out = await ToolRunner.runTool(
       'create_pull_request',
       { owner: 'o', repo: 'r', title: 't' },
       octokit,
@@ -114,7 +116,7 @@ describe('ToolRunner.runTool — create_pull_request', () => {
   it('trả PR number, mask Bearer token trong title/body', async () => {
     mocks.pullsCreate.mockResolvedValue({ data: { number: 42 } });
     const octokit = new Octokit();
-    const out = await runTool(
+    const out = await ToolRunner.runTool(
       'create_pull_request',
       {
         owner: 'owner',
@@ -144,7 +146,7 @@ describe('ToolRunner — branch protection & push rules', () => {
   it('checkPushSpec: refspec hợp lệ trả về null', async () => {
     // Need to test through run_git_command since checkPushSpec is private
     gitOk('pushed');
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['push', 'origin', 'feature/test:refs/heads/feature/test'],
     });
     expect(out).toBe('pushed');
@@ -152,28 +154,28 @@ describe('ToolRunner — branch protection & push rules', () => {
   });
 
   it('push remote khác origin bị chặn', async () => {
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['push', 'upstream', 'feature/test'],
     });
     expect(out).toMatch(/Cấm push remote/);
   });
 
   it('push vào branch protected (main) bị chặn', async () => {
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['push', 'origin', 'main:main'],
     });
     expect(out).toMatch(/Cấm push vào branch protected/);
   });
 
   it('push vào branch release/* bị chặn', async () => {
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['push', 'origin', 'release/v1.0:release/v1.0'],
     });
     expect(out).toMatch(/Cấm push vào branch protected/);
   });
 
   it('force push refspec bị chặn', async () => {
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['push', 'origin', '+feature/test:feature/test'],
     });
     expect(out).toMatch(/Cấm force push/);
@@ -182,7 +184,9 @@ describe('ToolRunner — branch protection & push rules', () => {
   it('git command error path (catch block)', async () => {
     // Simulate git error
     gitFail('boom', 'fatal: not a git repository');
-    const out = await runTool('run_git_command', { args: ['status'] });
+    const out = await ToolRunner.runTool('run_git_command', {
+      args: ['status'],
+    });
     expect(out).toMatch(/Lệnh git thất bại/);
   });
 });
@@ -190,7 +194,7 @@ describe('ToolRunner — branch protection & push rules', () => {
 describe('ToolRunner — sanitizeArgv branches', () => {
   it('sanitizeArgv: args không có :// giữ nguyên', async () => {
     gitOk('ok');
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['commit', '-m', 'plain message'],
     });
     expect(out).toBe('ok');
@@ -200,7 +204,7 @@ describe('ToolRunner — sanitizeArgv branches', () => {
 
   it('sanitizeArgv: url có :// nhưng không có @', async () => {
     gitOk('ok');
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['commit', '-m', 'https://example.com/path'],
     });
     expect(out).toBe('ok');
@@ -210,7 +214,7 @@ describe('ToolRunner — sanitizeArgv branches', () => {
 
   it('sanitizeArgv: url có user:pass@host được mask', async () => {
     gitOk('ok');
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['push', 'origin', 'https://user:secret@host/repo.git'],
     });
     expect(out).toBe('ok');
@@ -219,7 +223,7 @@ describe('ToolRunner — sanitizeArgv branches', () => {
   });
 
   it('checkPushSpec: refspec rỗng trả lỗi', async () => {
-    const out = await runTool('run_git_command', {
+    const out = await ToolRunner.runTool('run_git_command', {
       args: ['push', 'origin', ':'],
     });
     expect(out).toMatch(/refspec push không hợp lệ/);

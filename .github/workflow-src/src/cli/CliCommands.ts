@@ -7,51 +7,6 @@ import { CommandsModule } from '../scripts/commands';
 import { StateManager, StatePhase } from '../scripts/state';
 import type { SolutionEntry, StateProps } from '../scripts/state';
 
-export function readFlag(argv: string[], flag: string): string | undefined {
-  const i = argv.indexOf(flag);
-  if (i === -1 || i + 1 >= argv.length) {
-    return undefined;
-  }
-  return argv[i + 1];
-}
-
-export function requireFlag(argv: string[], flag: string): string {
-  const value = readFlag(argv, flag);
-  if (value === undefined) {
-    throw new Error(`Lỗi: thiếu tham số ${flag}`);
-  }
-  return value;
-}
-
-export function requireIntFlag(argv: string[], flag: string): number {
-  const raw = requireFlag(argv, flag);
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(`Lỗi: ${flag} phải là số nguyên dương, nhận: ${raw}`);
-  }
-  return value;
-}
-
-export function initialPhaseState(
-  issue: number,
-  phase: StatePhase,
-  updatedBy: string,
-): StateProps {
-  const solutions: SolutionEntry[] = [];
-  return {
-    version: 1,
-    issue,
-    phase,
-    auto_step: 1,
-    solutions,
-    selected: null,
-    combined_pr: null,
-    remediation: {},
-    updated_at: new Date().toISOString(),
-    updated_by: updatedBy,
-  };
-}
-
 /** Lệnh SDLC (phần thực thi) — SdlcCli kế thừa và thêm dispatcher main. */
 export class CliCommands {
   readonly octokit: Octokit;
@@ -64,11 +19,60 @@ export class CliCommands {
     this.store = new StateManager();
   }
 
+  /** Lấy giá trị sau flag trong argv. */
+  public static readFlag(argv: string[], flag: string): string | undefined {
+    const i = argv.indexOf(flag);
+    if (i === -1 || i + 1 >= argv.length) {
+      return undefined;
+    }
+    return argv[i + 1];
+  }
+
+  /** Yêu cầu giá trị của flag, ném lỗi nếu thiếu. */
+  public static requireFlag(argv: string[], flag: string): string {
+    const value = CliCommands.readFlag(argv, flag);
+    if (value === undefined) {
+      throw new Error(`Lỗi: thiếu tham số ${flag}`);
+    }
+    return value;
+  }
+
+  /** Yêu cầu flag là số nguyên dương. */
+  public static requireIntFlag(argv: string[], flag: string): number {
+    const raw = CliCommands.requireFlag(argv, flag);
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value <= 0) {
+      throw new Error(`Lỗi: ${flag} phải là số nguyên dương, nhận: ${raw}`);
+    }
+    return value;
+  }
+
+  /** Tạo state ban đầu cho phase. */
+  public static initialPhaseState(
+    issue: number,
+    phase: StatePhase,
+    updatedBy: string,
+  ): StateProps {
+    const solutions: SolutionEntry[] = [];
+    return {
+      version: 1,
+      issue,
+      phase,
+      auto_step: 1,
+      solutions,
+      selected: null,
+      combined_pr: null,
+      remediation: {},
+      updated_at: new Date().toISOString(),
+      updated_by: updatedBy,
+    };
+  }
+
   /** Issue number: flag --issue (nếu có) hoặc env SDLC_ISSUE_NUMBER. */
   requireIssue(argv: string[]): number {
-    const flag = readFlag(argv, '--issue');
+    const flag = CliCommands.readFlag(argv, '--issue');
     if (flag !== undefined) {
-      return requireIntFlag(argv, '--issue');
+      return CliCommands.requireIntFlag(argv, '--issue');
     }
     const raw = process.env.SDLC_ISSUE_NUMBER?.trim() ?? '';
     const value = Number(raw);
@@ -229,7 +233,7 @@ export class CliCommands {
 
   /** In tên label của PR/issue (một label mỗi dòng) — job protected-paths. */
   async labels(argv: string[]): Promise<void> {
-    const pr = requireIntFlag(argv, '--pr');
+    const pr = CliCommands.requireIntFlag(argv, '--pr');
     const [owner, repo] = this.splitRepository();
     const { data } = await this.octokit.rest.issues.listLabelsOnIssue({
       owner,
@@ -243,8 +247,8 @@ export class CliCommands {
   }
 
   async addLabel(argv: string[]): Promise<void> {
-    const pr = requireIntFlag(argv, '--pr');
-    const label = requireFlag(argv, '--label');
+    const pr = CliCommands.requireIntFlag(argv, '--pr');
+    const label = CliCommands.requireFlag(argv, '--label');
     const [owner, repo] = this.splitRepository();
     await this.octokit.rest.issues.addLabels({
       owner,
@@ -264,7 +268,7 @@ export class CliCommands {
   /** Lưu state JSON (file --file hoặc chuỗi JSON) vào marker comment state. */
   async stateSave(argv: string[]): Promise<void> {
     const issue = this.requireIssue(argv);
-    const file = requireFlag(argv, '--file');
+    const file = CliCommands.requireFlag(argv, '--file');
     await this.store.stateSave(file, issue);
     console.log('OK');
   }
@@ -274,11 +278,11 @@ export class CliCommands {
    * (success -> awaiting-selection, failure -> intake).
    */
   async aggregate(argv: string[]): Promise<void> {
-    const issue = requireIntFlag(argv, '--issue');
-    const result = requireFlag(argv, '--result');
-    const out = requireFlag(argv, '--out');
+    const issue = CliCommands.requireIntFlag(argv, '--issue');
+    const result = CliCommands.requireFlag(argv, '--result');
+    const out = CliCommands.requireFlag(argv, '--out');
 
-    const state = initialPhaseState(
+    const state = CliCommands.initialPhaseState(
       issue,
       result === 'success' ? StatePhase.AWAITING_SELECTION : StatePhase.INTAKE,
       'aggregate-job',
@@ -289,8 +293,8 @@ export class CliCommands {
 
   /** Chạy role (gọi Claude) và in output — lệnh run-role. */
   async runRole(argv: string[]): Promise<void> {
-    const role = requireFlag(argv, '--role');
-    const input = requireFlag(argv, '--input');
+    const role = CliCommands.requireFlag(argv, '--role');
+    const input = CliCommands.requireFlag(argv, '--input');
     try {
       const output = await this.invokeRole(role, input);
       process.stdout.write(`${output}\n`);
@@ -309,9 +313,9 @@ export class CliCommands {
    * thì fallback env COMMENT_BODY.
    */
   async po(argv: string[]): Promise<void> {
-    const issue = requireIntFlag(argv, '--issue');
+    const issue = CliCommands.requireIntFlag(argv, '--issue');
     const commentBody =
-      readFlag(argv, '--body') ?? process.env.COMMENT_BODY ?? '';
+      CliCommands.readFlag(argv, '--body') ?? process.env.COMMENT_BODY ?? '';
     const poArg = this.commands.extractArgument(commentBody, '/po').trim();
     const [owner, repo] = this.splitRepository();
     const { data: issueData } = await this.octokit.rest.issues.get({
@@ -325,7 +329,11 @@ export class CliCommands {
       (poArg ? ` | Cập nhật từ người dùng: ${poArg}` : '');
 
     const output = await this.invokeRole('po', input);
-    const state = initialPhaseState(issue, StatePhase.INTAKE, 'dispatch');
+    const state = CliCommands.initialPhaseState(
+      issue,
+      StatePhase.INTAKE,
+      'dispatch',
+    );
     await this.store.postWithState(output, state, issue);
     console.log(
       `::notice::Đã đăng phản hồi PO + state (marker comment) cho issue #${issue}.`,
@@ -335,28 +343,28 @@ export class CliCommands {
 
   /** Lệnh /help: đăng bảng lệnh lên issue. */
   async postHelp(argv: string[]): Promise<void> {
-    const issue = requireIntFlag(argv, '--issue');
+    const issue = CliCommands.requireIntFlag(argv, '--issue');
     await this.createCommentOnIssue(String(issue), this.commands.renderHelp());
     console.log(`Đã đăng bảng lệnh /help lên issue #${issue}.`);
   }
 
   /** Trích argument của lệnh từ comment body (dùng cho /choose, /combine, /new). */
   async commandArg(argv: string[]): Promise<void> {
-    const cmd = requireFlag(argv, '--cmd');
+    const cmd = CliCommands.requireFlag(argv, '--cmd');
     const body = process.env.COMMENT_BODY ?? '';
     console.log(this.commands.extractArgument(body, cmd).trim());
   }
 
   /** In head.repo.full_name của PR (trống nếu không tồn tại) — cho /combine fork-check. */
   async prHeadRepo(argv: string[]): Promise<void> {
-    const pr = requireIntFlag(argv, '--pr');
+    const pr = CliCommands.requireIntFlag(argv, '--pr');
     const [owner, repo] = this.splitRepository();
     console.log(await this.headField(owner, repo, pr));
   }
 
   /** In head.ref của PR (trống nếu không tồn tại) — cho /combine merge. */
   async prHeadRef(argv: string[]): Promise<void> {
-    const pr = requireIntFlag(argv, '--pr');
+    const pr = CliCommands.requireIntFlag(argv, '--pr');
     const [owner, repo] = this.splitRepository();
     const { data } = await this.octokit.rest.pulls
       .get({ owner, repo, pull_number: pr })

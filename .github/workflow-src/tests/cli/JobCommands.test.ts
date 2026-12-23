@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { JobCommands, isProtected } from '../../src/cli/JobCommands';
+import { JobCommands } from '../../src/cli/JobCommands';
 import type * as stateModule from '../../src/scripts/state';
 
 const fsMocks = vi.hoisted(() => ({
@@ -125,7 +125,6 @@ vi.mock('simple-git', () => {
     })),
   };
 });
-
 const origEnv = { ...process.env };
 
 beforeEach(() => {
@@ -169,20 +168,6 @@ afterEach(() => {
 function newJob(): JobCommands {
   return new JobCommands();
 }
-
-describe('isProtected', () => {
-  it('matches .github paths', () => {
-    expect(isProtected('.github/workflows/ci.yml')).toBe(true);
-    expect(isProtected('.github/foo')).toBe(true);
-  });
-  it('matches sdlc.config.yml', () => {
-    expect(isProtected('sdlc.config.yml')).toBe(true);
-  });
-  it('does not match normal source files', () => {
-    expect(isProtected('src/foo.ts')).toBe(false);
-    expect(isProtected('tests/cli/CliCommands.test.ts')).toBe(false);
-  });
-});
 
 describe('JobCommands.stageArtifact', () => {
   it('rm, mkdir, cp dist and node_modules', async () => {

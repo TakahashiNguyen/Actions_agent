@@ -14,59 +14,9 @@ import {
 import { ConfigReader } from './ConfigReader';
 import { ContextLoader } from './ContextLoader';
 import { ModelResolver } from './ModelResolver';
-import { runTool } from './ToolRunner';
+import { ToolRunner } from './ToolRunner';
 
 const DEFAULT_MAX_TOKENS = 4096;
-
-/**
- * Convert unknown input to Record<string, unknown> safely.
- * Avoids inner function declaration and type assertions in hot path.
- */
-function toRecord(input: unknown): Record<string, unknown> {
-  if (input === null || input === undefined || typeof input !== 'object') {
-    return {};
-  }
-  const result: Record<string, unknown> = {};
-  // Object.entries on object returns [string, unknown][]
-  // This works without type assertion because we've validated input is an object
-  const entries = Object.entries(input);
-  for (const [key, value] of entries) {
-    result[key] = value;
-  }
-  return result;
-}
-
-/**
- * Thực hiện retry cho invoke Claude Messages API với exponential backoff.
- * Không dùng child_process — gọi trực tiếp qua Anthropic SDK for Node.
- */
-async function withRetry<T>(
-  invoke: () => Promise<T>,
-  maxAttempts: number = 3,
-  baseSeconds: number = 5,
-): Promise<T> {
-  let attempt = 1;
-  let lastError = '';
-
-  while (attempt <= maxAttempts) {
-    try {
-      return await invoke();
-    } catch (err: unknown) {
-      lastError = err instanceof Error ? err.message : String(err);
-
-      // Nếu chưa hết attempt, wait theo exponential backoff
-      if (attempt < maxAttempts) {
-        const backoff = Math.min(2 ** (attempt - 1) * baseSeconds, 30);
-        await new Promise(r => setTimeout(r, backoff * 1000));
-      }
-      attempt += 1;
-    }
-  }
-
-  throw new Error(
-    `Lỗi: invoke Claude thất bại sau ${maxAttempts} lần thử. Lỗi cuối cùng: ${lastError}`,
-  );
-}
 
 export interface ClaudeInvokerOptions {
   role: string;
@@ -86,6 +36,56 @@ export class ClaudeInvoker {
           ? authResult.authHeader.replace(/^Bearer\s+/, '')
           : undefined,
     });
+  }
+
+  /**
+   * Convert unknown input to Record<string, unknown> safely.
+   * Avoids inner function declaration and type assertions in hot path.
+   */
+  private static toRecord(input: unknown): Record<string, unknown> {
+    if (input === null || input === undefined || typeof input !== 'object') {
+      return {};
+    }
+    const result: Record<string, unknown> = {};
+    // Object.entries on object returns [string, unknown][]
+    // This works without type assertion because we've validated input is an object
+    const entries = Object.entries(input);
+    for (const [key, value] of entries) {
+      result[key] = value;
+    }
+    return result;
+  }
+
+  /**
+   * Thực hiện retry cho invoke Claude Messages API với exponential backoff.
+   * Không dùng child_process — gọi trực tiếp qua Anthropic SDK for Node.
+   */
+  private static async withRetry<T>(
+    invoke: () => Promise<T>,
+    maxAttempts: number = 3,
+    baseSeconds: number = 5,
+  ): Promise<T> {
+    let attempt = 1;
+    let lastError = '';
+
+    while (attempt <= maxAttempts) {
+      try {
+        return await invoke();
+      } catch (err: unknown) {
+        lastError = err instanceof Error ? err.message : String(err);
+
+        // Nếu chưa hết attempt, wait theo exponential backoff
+        if (attempt < maxAttempts) {
+          const backoff = Math.min(2 ** (attempt - 1) * baseSeconds, 30);
+          await new Promise(r => setTimeout(r, backoff * 1000));
+        }
+        attempt += 1;
+      }
+    }
+
+    throw new Error(
+      `Lỗi: invoke Claude thất bại sau ${maxAttempts} lần thử. Lỗi cuối cùng: ${lastError}`,
+    );
   }
 
   /** Chạy invoke Claude với role và user input qua Anthropic Messages API */
@@ -141,7 +141,10 @@ export class ClaudeInvoker {
       baseSeconds: 5,
     };
 
-    const executionResult = await withRetry(
+    const executionResult = await ClaudeInvoker.withRetry<
+      | { success: true; output: string; error: ''; durationMs: number }
+      | { success: false; output: undefined; error: string; durationMs: number }
+    >(
       async () => {
         // Build system prompt with tool descriptions if enabled
         let systemPrompt = ctxResult.context;
@@ -287,7 +290,7 @@ export class ClaudeInvoker {
               }
               // Type guard for Record<string, unknown>
               const recordInput: Record<string, unknown> = {};
-              const rawInput = toRecord(toolInput);
+              const rawInput = ClaudeInvoker.toRecord(toolInput);
               for (const key of Object.keys(rawInput)) {
                 if (typeof key === 'string') {
                   const value = rawInput[key];
@@ -299,7 +302,7 @@ export class ClaudeInvoker {
               ) {
                 throw new Error('Tool input keys không hợp lệ.');
               }
-              const result = await runTool(
+              const result = await ToolRunner.runTool(
                 toolBlock.name,
                 recordInput,
                 octokit,
@@ -355,11 +358,20 @@ export class ClaudeInvoker {
     const durationMs = Date.now() - startMs;
 
     // 10. Xây dựng kết quả (plain object, sau đó validate qua schema)
+    const successVal: boolean = executionResult.success === true;
+    const outputVal: string | undefined =
+      successVal && executionResult.output !== undefined
+        ? executionResult.output
+        : undefined;
+    const errorVal: string | undefined =
+      !successVal && executionResult.error !== undefined
+        ? executionResult.error
+        : undefined;
     const rawResult: ClaudeInvokerResultProps = {
       role: this.options.role,
       success: executionResult.success,
-      output: executionResult.success ? executionResult.output : undefined,
-      error: !executionResult.success ? executionResult.error : undefined,
+      output: outputVal,
+      error: errorVal,
       durationMs,
     };
 

@@ -8,18 +8,17 @@
  * Docs: `docs/issues/issue-<n>/po` (.md + .puml). Merge: PR + squash,
  * tự gỡ conflict ≤ PO_MAX_CONFLICT_RETRIES bằng Claude (tool write_file).
  */
-import { existsSync } from 'node:fs';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { simpleGit } from 'simple-git';
 import type { SimpleGit } from 'simple-git';
 
-import { initialPhaseState } from '../../cli/CliCommands';
-import type { CliCommands } from '../../cli/CliCommands';
+import { CliCommands } from '../../cli/CliCommands';
 import { StatePhase, type StateProps } from '../state';
 
-import { type BlockerMarkerResult, PoComment } from './PoComment';
-import { PoPumlValidator } from './PoPumlValidator';
+import { PoComment } from './PoComment';
+import { PoFlowGate } from './PoFlowGate';
+import { PoFlowMerge } from './PoFlowMerge';
 
 export interface PoRoundInput {
   issue: number;
@@ -101,8 +100,6 @@ export interface PoFlowDeps {
 
 /** Lợi dụng job-level: `deps` lấy từ instance JobCommands truyền vào. */
 export class PoFlow {
-  static readonly MAX_CONFLICT_RETRIES = 2;
-
   constructor(private readonly deps: PoFlowDeps) {}
 
   static async run(self: CliCommands, input: PoRoundInput): Promise<void> {
@@ -266,6 +263,7 @@ export class PoFlow {
     const integration = PoComment.integrationBranch(issue);
     const working = PoComment.workingBranch(issue);
     const docs = PoComment.docsDir(issue);
+    const owner = process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '';
     const repo = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? '';
 
     // Q5: chỉ write-user (OWNER/MEMBER/COLLABORATOR), không cộng tác giả.
@@ -273,7 +271,7 @@ export class PoFlow {
     if (!authorized) {
       await this.createComment(
         issue,
-        process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '',
+        owner,
         repo,
         [
           `⛔ **Từ chối /po accept**: \`@${actor}\` không có quyền write. Không merge.`,
@@ -285,65 +283,35 @@ export class PoFlow {
     }
 
     // Gate trước khi tạo PR (fail-closed).
-    const gate = await this.preMergeGate(docs);
+    const gate = await PoFlowGate.preMergeGate(docs);
     if (!gate.ok) {
       await this.rejectAccept(issue, gate.reason);
       return;
     }
 
-    const pr = await this.deps.Octokit.rest.pulls.create({
-      owner: process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '',
-      repo,
-      head: working,
-      base: integration,
-      title: `docs(po): accept issue #${issue} specs`,
-      body:
-        `Squash merge \`${working}\` → \`${integration}\` qua /po accept ` +
-        `(gate BLOCKER + PlantUML pass).\n\n${PoComment.BOT_MARKER}`,
-    });
+    let mergeResult: { squashSha: string; prNumber: number };
+    try {
+      mergeResult = await PoFlowMerge.mergeWithConflictResolution(
+        this.deps,
+        issue,
+        integration,
+        working,
+        owner,
+        repo,
+      );
+    } catch (err: unknown) {
+      await this.rejectAccept(issue, String(err));
+      return;
+    }
 
-    let squashSha = '';
-    for (
-      let attempt = 0;
-      attempt <= PoFlow.MAX_CONFLICT_RETRIES;
-      attempt += 1
-    ) {
-      try {
-        const merged = await this.deps.Octokit.rest.pulls.merge({
-          owner: process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '',
-          repo,
-          pull_number: pr.data.number,
-          merge_method: 'squash',
-        });
-        squashSha = merged.data.sha ?? '';
-        break;
-      } catch (err: unknown) {
-        if (attempt >= PoFlow.MAX_CONFLICT_RETRIES) {
-          await this.rejectAccept(
-            issue,
-            `Hết ${PoFlow.MAX_CONFLICT_RETRIES} lượt gỡ conflict; ${String(err)}. ` +
-              `Dừng an toàn, không force-push. Xem PR #${pr.data.number}.`,
-          );
-          return;
-        }
-        const resolved = await this.resolveConflict(
-          issue,
-          integration,
-          working,
-        );
-        if (!resolved.ok) {
-          await this.rejectAccept(issue, resolved.reason);
-          return;
-        }
-        const reGate = await this.preMergeGate(docs);
-        if (!reGate.ok) {
-          await this.rejectAccept(
-            issue,
-            `Sau khi gỡ conflict, gate fail: ${reGate.reason}`,
-          );
-          return;
-        }
-      }
+    // Re-gate sau khi gỡ conflict (fail-closed).
+    const reGate = await PoFlowGate.preMergeGate(docs);
+    if (!reGate.ok) {
+      await this.rejectAccept(
+        issue,
+        `Sau khi gỡ conflict, gate fail: ${reGate.reason}`,
+      );
+      return;
     }
 
     await this.addLabels(issue, [PoComment.ACCEPTED_LABEL]);
@@ -361,12 +329,12 @@ export class PoFlow {
     const repoUrl = `https://github.com/${process.env.GITHUB_REPOSITORY}`;
     await this.createComment(
       issue,
-      process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '',
+      owner,
       repo,
       [
         `✅ **PO accepted** (issue #${issue})`,
-        `Squash commit: \`${squashSha}\` — ${repoUrl}/commit/${squashSha}`,
-        `PR: ${repoUrl}/pull/${pr.data.number}`,
+        `Squash commit: \`${mergeResult.squashSha}\` — ${repoUrl}/commit/${mergeResult.squashSha}`,
+        `PR: ${repoUrl}/pull/${mergeResult.prNumber}`,
         `Đã gắn \`${PoComment.ACCEPTED_LABEL}\`, loop PO dừng. ` +
           `Bước tiếp: /architect (đọc ${integration}, ${docs}).`,
         PoComment.BOT_MARKER,
@@ -374,107 +342,12 @@ export class PoFlow {
     );
   }
 
-  /** Gate fail-closed: marker BLOCKER + PlantUML validator thật. */
-  private async preMergeGate(docs: string): Promise<PoMergeGate> {
-    const decisionPath = path.join(docs, '05-decision-and-questions.md');
-    const content = this.readDocFile(decisionPath);
-    if (content === null) {
-      return {
-        ok: false,
-        reason: `Thiếu \`${decisionPath}\` trên nhánh PO.`,
-      };
-    }
-    const marker: BlockerMarkerResult = PoComment.parseBlockerMarker(content);
-    if (marker.malformed || marker.count > 0) {
-      const open = PoComment.openBlockerLines(content);
-      return {
-        ok: false,
-        reason: marker.malformed
-          ? `Marker \`<!-- po:open-blockers: N -->\` sai/thiếu (fail-closed).`
-          : `Còn ${marker.count} BLOCKER: ${open.slice(0, 20).join(' | ') || '(liệt kê trong file)'}`,
-      };
-    }
-    const pumlFiles = this.listDocFiles(docs)
-      .filter(f => f.endsWith('.puml'))
-      .map(f => path.join(docs, f));
-    const jar = process.env.PLANTUML_JAR ?? '';
-    const puml = await PoPumlValidator.validate(pumlFiles, jar);
-    if (!puml.ok) {
-      return {
-        ok: false,
-        reason: `PlantUML validator chặn merge (fail-closed):\n${puml.errors.map(e => `- ${e}`).join('\n')}`,
-      };
-    }
-    return { ok: true, reason: '' };
-  }
-
-  /** Gỡ conflict bằng Claude trong repo rehearsal, commit+push nhánh PO. */
-  private async resolveConflict(
-    issue: number,
-    integration: string,
-    working: string,
-  ): Promise<{ ok: boolean; reason: string }> {
-    const probe = `sdlc/po-issue-${issue}-conflict-probe`;
-    try {
-      const outcome = await this.runGit(async git => {
-        await git.raw(['fetch', 'origin', integration, working]);
-        await git.checkout(['-B', probe, `origin/${integration}`]);
-        try {
-          await git.merge(['--no-commit', '--no-ff', `origin/${working}`]);
-          await git.raw(['merge', '--abort']);
-          return { ok: true, reason: '' };
-        } catch {
-          /* conflict kỳ vọng */
-        }
-        const unmerged = (
-          await git.raw(['diff', '--name-only', '--diff-filter=U'])
-        )
-          .split('\n')
-          .map(s => s.trim())
-          .filter(s => s.length > 0);
-        if (unmerged.length === 0) {
-          return {
-            ok: false,
-            reason: 'Conflict structural, không xác định được file.',
-          };
-        }
-        const conflicted = unmerged
-          .map(
-            f => `=== ${f} ===\n${this.readDocFile(f) ?? '(không đọc được)'}`,
-          )
-          .join('\n');
-        const prompt =
-          `Gỡ conflict \`${working}\` → \`${integration}\` (issue #${issue}). ` +
-          `File: ${unmerged.join(', ')}. Nội dung có markers:\n${conflicted}\n` +
-          `Dùng write_file ghi nội dung đã giải quyết cho ĐÚNG các file này, ` +
-          `không sửa file khác, không chạy git (CLI commit+push nhánh ${working}).`;
-        try {
-          await this.deps.invokeRole('po', prompt);
-        } catch (err: unknown) {
-          await git.raw(['merge', '--abort']).catch(() => {
-            /* probe branch */
-          });
-          return {
-            ok: false,
-            reason: `Claude gỡ conflict lỗi: ${String(err)}`,
-          };
-        }
-        await git.add(unmerged);
-        await git.commit(`docs(po): resolve conflicts for issue #${issue}`);
-        await git.push(['origin', `HEAD:${working}`]);
-        return { ok: true, reason: '' };
-      });
-      return outcome;
-    } catch (err: unknown) {
-      return { ok: false, reason: `Gỡ conflict thất bại: ${String(err)}` };
-    }
-  }
-
   private async rejectAccept(issue: number, reason: string): Promise<void> {
+    const owner = process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '';
     const repo = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? '';
     await this.createComment(
       issue,
-      process.env.GITHUB_REPOSITORY?.split('/')[0] ?? '',
+      owner,
       repo,
       [
         `⛔ **/po accept bị chặn** (issue #${issue})`,
@@ -490,7 +363,11 @@ export class PoFlow {
     try {
       return await this.deps.stateLoad(issue);
     } catch {
-      return initialPhaseState(issue, StatePhase.INTAKE, 'po-accept');
+      return CliCommands.initialPhaseState(
+        issue,
+        StatePhase.INTAKE,
+        'po-accept',
+      );
     }
   }
 
@@ -587,6 +464,7 @@ export class PoFlow {
       return null;
     }
   }
+
   /** Adapter Octokit thật → PoFlowDeps: bind phương thức giữ đúng type của PoFlowDeps (không cast). */
   static toOctokitLike(octokit: CliCommands['octokit']): PoFlowDeps['Octokit'] {
     const pulls = octokit.rest.pulls;
@@ -611,7 +489,7 @@ export class PoFlow {
   /** Trả về đường dẫn jar PlantUML từ env, hoặc rỗng nếu thiếu/not-ready. */
   static plantUmlJar(): string {
     const fromEnv = process.env.PLANTUML_JAR ?? '';
-    if (fromEnv !== '' && existsSync(fromEnv)) {
+    if (fromEnv !== '' && fs.existsSync(fromEnv)) {
       return fromEnv;
     }
     return '';

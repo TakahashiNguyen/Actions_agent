@@ -1,8 +1,4 @@
-import {
-  initialPhaseState,
-  requireFlag,
-  requireIntFlag,
-} from './cli/CliCommands';
+import { CliCommands } from './cli/CliCommands';
 import { JobCommands } from './cli/JobCommands';
 import { ConfigReader } from './scripts/claude_invoke';
 import type { StateProps } from './scripts/state';
@@ -110,7 +106,7 @@ export class SdlcCli extends JobCommands {
    * và được invoke với toàn bộ argument đó.
    */
   private async handleCommand(argv: string[]): Promise<void> {
-    const issue = requireIntFlag(argv, '--issue');
+    const issue = CliCommands.requireIntFlag(argv, '--issue');
     const { type, command, body } = await this.latestUserCommand(issue);
     switch (type) {
       case '/po':
@@ -158,13 +154,17 @@ export class SdlcCli extends JobCommands {
    * conflict).
    */
   private async stateIncrementRemediation(argv: string[]): Promise<void> {
-    const key = requireFlag(argv, '--key');
+    const key = CliCommands.requireFlag(argv, '--key');
     const issue = this.requireIssue(argv);
     let state: StateProps;
     try {
       state = await this.store.stateLoad(issue);
     } catch {
-      state = initialPhaseState(issue, StatePhase.INTAKE, 'combine-job');
+      state = CliCommands.initialPhaseState(
+        issue,
+        StatePhase.INTAKE,
+        'combine-job',
+      );
     }
     const current = Number(state.remediation[key] ?? 0);
     state.remediation[key] = Number.isInteger(current) ? current + 1 : 1;
@@ -181,7 +181,7 @@ export class SdlcCli extends JobCommands {
    * KHÔNG auto-merge.
    */
   private async merge(argv: string[]): Promise<void> {
-    const issue = requireIntFlag(argv, '--issue');
+    const issue = CliCommands.requireIntFlag(argv, '--issue');
     const [owner, repo] = this.splitRepository();
 
     // Head branch = nhánh tích hợp issue-<n>/integration (Q1 contract).
@@ -203,7 +203,7 @@ export class SdlcCli extends JobCommands {
     try {
       state = await this.store.stateLoad(issue);
     } catch {
-      state = initialPhaseState(issue, StatePhase.INTAKE, 'merge');
+      state = CliCommands.initialPhaseState(issue, StatePhase.INTAKE, 'merge');
     }
 
     // Đóng các solution PR liên quan (tránh đóng PR merge nếu trùng số).
@@ -270,15 +270,15 @@ export class SdlcCli extends JobCommands {
     );
     console.log(JSON.stringify(state));
   }
-}
 
-async function runCli(): Promise<void> {
-  const cli = new SdlcCli();
-  await cli.main(process.argv.slice(2));
+  public static async runCli(): Promise<void> {
+    const cli = new SdlcCli();
+    await cli.main(process.argv.slice(2));
+  }
 }
 
 if (require.main === module) {
-  runCli().catch((err: unknown) => {
+  SdlcCli.runCli().catch((err: unknown) => {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`::error::${message}`);
     process.exit(1);
