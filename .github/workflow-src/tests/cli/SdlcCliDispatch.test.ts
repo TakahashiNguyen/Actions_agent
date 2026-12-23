@@ -84,11 +84,19 @@ const savedStates: string[] = [];
 
 vi.mock('../../src/scripts/claude_invoke', () => {
   class ClaudeInvoker {
+    constructor(opts: { role: string; userInput: string }) {
+      void opts;
+    }
     async invoke() {
       return { success: true, output: 'ok' };
     }
   }
-  return { ClaudeInvoker };
+  class ConfigReader {
+    static getMergeBaseBranch(): string | undefined {
+      return process.env.MERGE_BASE_BRANCH;
+    }
+  }
+  return { ClaudeInvoker, ConfigReader };
 });
 
 vi.mock('../../src/scripts/claude_setup', () => {

@@ -3,6 +3,7 @@ import * as path from 'path';
 import { simpleGit } from 'simple-git';
 import type { SimpleGit } from 'simple-git';
 
+import { ConfigReader } from '../scripts/claude_invoke';
 import { StatePhase, type StateProps } from '../scripts/state';
 
 import { CliCommands, initialPhaseState } from './CliCommands';
@@ -298,7 +299,10 @@ export class JobCommands extends CliCommands {
     const title = process.env.ISSUE_TITLE ?? '';
     const body = process.env.ISSUE_BODY ?? '';
     const solution = process.env.SOLUTION ?? '';
-    const input = `Issue #${issue}: ${title} | Body: ${body} | Comment: ${commentBody} | Command: ${command} | Solution: ${solution}`;
+    const mergeBaseBranch =
+      ConfigReader.getMergeBaseBranch() ?? process.env.MERGE_BASE_BRANCH ?? '';
+    const solutionNum = solution.replace('sol-', '');
+    const input = `Issue #${issue}: ${title} | Body: ${body} | Comment: ${commentBody} | Command: ${command} | Solution: ${solution} | SolutionNum: ${solutionNum} | MergeBaseBranch: ${mergeBaseBranch || `issue/${issue}`}`;
 
     for (const role of SDLC_ROLES) {
       console.log(`=== Running role: ${role} for ${solution} ===`);
