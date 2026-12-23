@@ -367,7 +367,8 @@ describe('JobCommands.intake', () => {
     await job.intake();
     // postWithState called with output, state (phase INTAKE), issue
     expect(mocks.postWithState).toHaveBeenCalledTimes(1);
-    const [postOutput, postState, postIssue] = mocks.postWithState.mock.calls[0];
+    const [postOutput, postState, postIssue] =
+      mocks.postWithState.mock.calls[0];
     expect(postOutput).toBe('phân tích issue');
     expect(postState.phase).toBe('intake');
     expect(postState.updated_by).toBe('intake-job');
