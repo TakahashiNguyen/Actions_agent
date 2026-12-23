@@ -273,6 +273,7 @@ export class JobCommands extends CliCommands {
   /**
    * Job intake: gọi role intake cho issue mới. Input ghép đúng format
    * "Issue #<n>: <title> | Body: <body>" (thay dòng INPUT trong bash).
+   * Sau khi invoke role: đăng comment intake + state phase INTAKE + gắn label sdlc:intake.
    */
   async intake(): Promise<void> {
     const issue = Number(process.env.SDLC_ISSUE_NUMBER ?? '');
@@ -285,6 +286,23 @@ export class JobCommands extends CliCommands {
     const body = process.env.ISSUE_BODY ?? '';
     const input = `Issue #${issue}: ${title} | Body: ${body}`;
     const output = await this.invokeRole('intake', input);
+
+    // Post intake output + state INTAKE as single bot comment
+    const state = initialPhaseState(issue, StatePhase.INTAKE, 'intake-job');
+    await this.store.postWithState(output, state, issue);
+
+    // Apply sdlc:intake label
+    const [owner, repo] = this.splitRepository();
+    await this.octokit.rest.issues.addLabels({
+      owner,
+      repo,
+      issue_number: issue,
+      labels: ['sdlc:intake'],
+    });
+
+    console.log(
+      `::notice::Đã đăng phân tích intake + state (marker comment) và gắn label sdlc:intake cho issue #${issue}.`,
+    );
     process.stdout.write(`${output}\n`);
   }
 
