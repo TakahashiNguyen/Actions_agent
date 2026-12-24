@@ -73,7 +73,8 @@ export class PoPumlValidator {
     // Fallback: node-plantuml vendor jar.
     let resolved = jarPath;
     if (resolved === '' || !existsSync(resolved)) {
-      const fallback = 'node_modules/.pnpm/node-plantuml@0.9.0/node_modules/node-plantuml/vendor/plantuml.jar';
+      const fallback =
+        'node_modules/.pnpm/node-plantuml@0.9.0/node_modules/node-plantuml/vendor/plantuml.jar';
       if (existsSync(fallback)) resolved = fallback;
     }
     if (resolved === '' || !existsSync(resolved)) {
