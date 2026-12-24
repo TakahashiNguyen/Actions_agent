@@ -70,13 +70,20 @@ export class PoPumlValidator {
     if (files.length === 0) {
       return { ok: true, errors: [] };
     }
-    // Fail-closed nếu không có jar (không thể validate sâu).
-    if (jarPath === '' || !existsSync(jarPath)) {
+    // Fallback: node-plantuml vendor jar.
+    let resolved = jarPath;
+    if (resolved === '') {
+      const fallback =
+        'node_modules/.pnpm/node-plantuml@0.9.0/node_modules/node-plantuml/vendor/plantuml.jar';
+      if (existsSync(fallback)) resolved = fallback;
+    }
+    if (resolved === '' || !existsSync(resolved)) {
       return {
         ok: false,
         errors: [`PlantUML validator không chạy được: thiếu jar '${jarPath}'.`],
       };
     }
+    jarPath = resolved;
     const errors: string[] = [];
     for (const file of files) {
       const content = PoPumlValidator.readFileSafe(file);

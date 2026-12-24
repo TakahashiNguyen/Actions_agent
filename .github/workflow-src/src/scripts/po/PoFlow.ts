@@ -508,6 +508,12 @@ export class PoFlow {
     if (fromEnv !== '' && fs.existsSync(fromEnv)) {
       return fromEnv;
     }
+    // Fallback: node-plantuml vendor jar.
+    const fallback =
+      'node_modules/.pnpm/node-plantuml@0.9.0/node_modules/node-plantuml/vendor/plantuml.jar';
+    if (fs.existsSync(fallback)) {
+      return fallback;
+    }
     return '';
   }
 }
