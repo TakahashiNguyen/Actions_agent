@@ -25,7 +25,6 @@ env:
 jobs:
   # ---- 1. Parse: issue number + command + quyền write (chống bot) ----
   parse:
-    needs: [build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -63,8 +62,6 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
-
       - name: Check fork status
         id: fork
         env:
@@ -89,8 +86,6 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
-
       - name: Check protected paths
         id: pp
         env:
@@ -322,7 +317,5 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-
       - name: Final note
         run: node "${CLI}" notify
