@@ -19,7 +19,7 @@ permissions:
 
 env:
   SDLC_ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-  CLI: ../.github/workflow-src/dist/cli.bundle.js
+  CLI: .github/workflow-src/dist/cli.bundle.js
   PR_NUMBER: ${{ github.event.pull_request.number || '' }}
 
 jobs:
@@ -38,6 +38,8 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Parse issue number, check permission and validate command
         id: parse
         env:
@@ -62,6 +64,8 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Check fork status
         id: fork
         env:
@@ -86,6 +90,8 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Check protected paths
         id: pp
         env:
@@ -149,7 +155,7 @@ jobs:
       SDLC_PLUGIN_ACCEPT_COMMAND: ${{ secrets.SDLC_PLUGIN_ACCEPT_COMMAND }}
     steps:
       # Checkout repo để có .github/config/sdlc.config.yml (bundle chỉ chứa cli.bundle.js)
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
 
       - name: Create issue branch if not exists
         env:
@@ -317,5 +323,7 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
+      
       - name: Final note
         run: node "${CLI}" notify
