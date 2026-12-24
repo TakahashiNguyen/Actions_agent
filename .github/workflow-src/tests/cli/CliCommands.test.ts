@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CliCommands } from '../../src/cli/CliCommands';
-import { StateManager } from '../../src/scripts/state';
 
 const fsMocks = vi.hoisted(() => ({
   appendFileSync: vi.fn(),
@@ -366,31 +365,6 @@ describe('CliCommands pure methods', () => {
     await cmd.runRole(['node', 'cli', '--role', 'po', '--input', 'x']);
     expect(error).toHaveBeenCalledWith('::error::Lỗi: role po thất bại: boom');
     expect(process.exitCode).toBe(1);
-  });
-
-  it('po: đăng phản hồi + state, in notice', async () => {
-    mocks.issuesGet.mockResolvedValue({ data: { title: 't', body: 'b' } });
-    mocks.setupRun.mockResolvedValue(undefined);
-    mocks.invokerInvoke.mockResolvedValue({
-      success: true,
-      output: 'po output',
-    });
-    const postWithState = vi
-      .spyOn(StateManager.prototype, 'postWithState')
-      .mockResolvedValue(undefined);
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const write = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation(() => true);
-    await cmd.po(['node', 'cli', '--issue', '3']);
-    expect(postWithState).toHaveBeenCalledTimes(1);
-    expect(mocks.issuesGet).toHaveBeenCalledWith({
-      owner: 'owner',
-      repo: 'repo',
-      issue_number: 3,
-    });
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('::notice::'));
-    expect(write).toHaveBeenCalledWith('po output\n');
   });
 
   it('postHelp: tạo comment help', async () => {

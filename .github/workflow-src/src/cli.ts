@@ -38,9 +38,6 @@ export class SdlcCli extends JobCommands {
       case 'run-role':
         await this.runRole(rest);
         break;
-      case 'po':
-        await this.po(rest);
-        break;
       case 'post-help':
         await this.postHelp(rest);
         break;
@@ -91,7 +88,7 @@ export class SdlcCli extends JobCommands {
         break;
       default:
         console.error(
-          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify|po-run>',
+          'Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify|po-run>',
         );
         process.exitCode = 2;
     }
@@ -109,9 +106,6 @@ export class SdlcCli extends JobCommands {
     const issue = CliCommands.requireIntFlag(argv, '--issue');
     const { type, command, body } = await this.latestUserCommand(issue);
     switch (type) {
-      case '/po':
-        await this.po(['--issue', String(issue), '--body', body]);
-        break;
       case '/architect':
       case '/devops':
       case '/dev': {

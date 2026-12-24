@@ -309,42 +309,6 @@ export class CliCommands {
     }
   }
 
-  /**
-   * Lệnh /po: CLI tự đọc title + body issue (Octokit), gọi Claude role PO,
-   * rồi đăng output phản hồi + state phase intake (marker ẩn) thành 1
-   * comment bot duy nhất. Ý kiến bổ sung của user (từ comment `/po [ý kiến]`)
-   * truyền qua --body; nếu chạy trực tiếp `po --issue` mà không có --body
-   * thì fallback env COMMENT_BODY.
-   */
-  async po(argv: string[]): Promise<void> {
-    const issue = CliCommands.requireIntFlag(argv, '--issue');
-    const commentBody =
-      CliCommands.readFlag(argv, '--body') ?? process.env.COMMENT_BODY ?? '';
-    const poArg = this.commands.extractArgument(commentBody, '/po').trim();
-    const [owner, repo] = this.splitRepository();
-    const { data: issueData } = await this.octokit.rest.issues.get({
-      owner,
-      repo,
-      issue_number: issue,
-    });
-    const input =
-      `Issue #${issue}: ${issueData.title ?? ''} | ` +
-      `Body: ${issueData.body ?? ''}` +
-      (poArg ? ` | Cập nhật từ người dùng: ${poArg}` : '');
-
-    const output = await this.invokeRole('po', input);
-    const state = CliCommands.initialPhaseState(
-      issue,
-      StatePhase.INTAKE,
-      'dispatch',
-    );
-    await this.store.postWithState(output, state, issue);
-    console.log(
-      `::notice::Đã đăng phản hồi PO + state (marker comment) cho issue #${issue}.`,
-    );
-    process.stdout.write(`${output}\n`);
-  }
-
   /** Lệnh /help: đăng bảng lệnh lên issue. */
   async postHelp(argv: string[]): Promise<void> {
     const issue = CliCommands.requireIntFlag(argv, '--issue');

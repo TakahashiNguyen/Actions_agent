@@ -46987,32 +46987,6 @@ class CliCommands {
             process.exitCode = 1;
         }
     }
-    /**
-     * Lệnh /po: CLI tự đọc title + body issue (Octokit), gọi Claude role PO,
-     * rồi đăng output phản hồi + state phase intake (marker ẩn) thành 1
-     * comment bot duy nhất. Ý kiến bổ sung của user (từ comment `/po [ý kiến]`)
-     * truyền qua --body; nếu chạy trực tiếp `po --issue` mà không có --body
-     * thì fallback env COMMENT_BODY.
-     */
-    async po(argv) {
-        const issue = CliCommands.requireIntFlag(argv, '--issue');
-        const commentBody = CliCommands.readFlag(argv, '--body') ?? process.env.COMMENT_BODY ?? '';
-        const poArg = this.commands.extractArgument(commentBody, '/po').trim();
-        const [owner, repo] = this.splitRepository();
-        const { data: issueData } = await this.octokit.rest.issues.get({
-            owner,
-            repo,
-            issue_number: issue,
-        });
-        const input = `Issue #${issue}: ${issueData.title ?? ''} | ` +
-            `Body: ${issueData.body ?? ''}` +
-            (poArg ? ` | Cập nhật từ người dùng: ${poArg}` : '');
-        const output = await this.invokeRole('po', input);
-        const state = CliCommands.initialPhaseState(issue, StatePhase.INTAKE, 'dispatch');
-        await this.store.postWithState(output, state, issue);
-        console.log(`::notice::Đã đăng phản hồi PO + state (marker comment) cho issue #${issue}.`);
-        process.stdout.write(`${output}\n`);
-    }
     /** Lệnh /help: đăng bảng lệnh lên issue. */
     async postHelp(argv) {
         const issue = CliCommands.requireIntFlag(argv, '--issue');
@@ -53705,9 +53679,6 @@ class SdlcCli extends JobCommands {
             case 'run-role':
                 await this.runRole(rest);
                 break;
-            case 'po':
-                await this.po(rest);
-                break;
             case 'post-help':
                 await this.postHelp(rest);
                 break;
@@ -53757,7 +53728,7 @@ class SdlcCli extends JobCommands {
                 await this.poRun();
                 break;
             default:
-                console.error('Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|po|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify|po-run>');
+                console.error('Usage: cli.js <parse|labels|add-label|state-load|state-save|aggregate|run-role|post-help|command-arg|pr-head-repo|pr-head-ref|state-increment-remediation|handle-command|merge|stage-artifact|fork-check|protected-paths|intake|run-roles|aggregate-save|combine|notify|po-run>');
                 process.exitCode = 2;
         }
     }
@@ -53773,9 +53744,6 @@ class SdlcCli extends JobCommands {
         const issue = CliCommands.requireIntFlag(argv, '--issue');
         const { type, command, body } = await this.latestUserCommand(issue);
         switch (type) {
-            case '/po':
-                await this.po(['--issue', String(issue), '--body', body]);
-                break;
             case '/architect':
             case '/devops':
             case '/dev': {
