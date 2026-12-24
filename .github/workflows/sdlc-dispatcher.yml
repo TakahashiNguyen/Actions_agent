@@ -63,6 +63,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
 
       - name: Check fork status
         id: fork
@@ -88,6 +89,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v7
 
       - name: Check protected paths
         id: pp
@@ -112,7 +114,7 @@ jobs:
       ANTHROPIC_AUTH_TOKEN: ${{ secrets.ANTHROPIC_AUTH_TOKEN }}
     steps:
       # Checkout repo để có .github/config/sdlc.config.yml (bundle chỉ chứa cli.bundle.js)
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
 
       - name: Run intake role
         env:
@@ -219,7 +221,7 @@ jobs:
       SDLC_ISSUE_NUMBER: ${{ needs.parse.outputs.issue_number }}
       SOLUTIONS_RESULT: ${{ needs.solutions.result }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
 
       - name: Build + save aggregated state
         run: node "${CLI}" aggregate-save
@@ -258,7 +260,7 @@ jobs:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
       # Checkout repo để có .github/config/sdlc.config.yml cho các role
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
 
       - name: Handle command
         id: handle
@@ -296,7 +298,7 @@ jobs:
       GITHUB_REPOSITORY: ${{ github.repository }}
     steps:
       # fetch-depth: 0 — PoFlow fetch nhiều nhánh, remote là truth
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -320,6 +322,7 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
 
       - name: Final note
         run: node "${CLI}" notify
