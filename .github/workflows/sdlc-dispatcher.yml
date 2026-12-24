@@ -303,6 +303,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: pnpm/setup@v3
+        with:
+          version: ^12.0.0
+          runtime: node@24
+          cache: true
+          cache-dependency-path: |
+            .github/workflow-src/pnpm-lock.yaml
 
       - name: Ensure node_modules
         working-directory: .github/workflow-src
@@ -324,6 +331,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      
+
       - name: Final note
         run: node "${CLI}" notify
