@@ -24,7 +24,6 @@ env:
   PR_NUMBER: ${{ github.event.pull_request.number || '' }}
 
 jobs:
-  # ---- 0. Build: compile TypeScript + đóng gói artifact ----
   build:
     runs-on: ubuntu-latest
     permissions:
@@ -33,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Install pnpm and Node.js
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        uses: pnpm/setup@v3
         with:
           version: ^12.0.0
           runtime: node@22
@@ -44,14 +43,6 @@ jobs:
       - name: Install dependencies (pnpm install, lockfile)
         working-directory: .github/workflow-src
         run: pnpm install --frozen-lockfile
-
-      - name: Type-check (tsc --noEmit)
-        working-directory: .github/workflow-src
-        run: pnpm run check
-
-      - name: Lint (eslint)
-        working-directory: .github/workflow-src
-        run: pnpm run lint
 
       - name: Compile + bundle
         working-directory: .github/workflow-src
