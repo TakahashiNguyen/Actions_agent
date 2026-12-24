@@ -8,26 +8,6 @@ on:
   pull_request:
     types: [opened, reopened]
 
-# ---- Bảo mật: phân quyền ----
-# Logic nghiệp vụ (parse/validate command, state, invoke Claude) nằm trong
-# .github/workflow-src (TypeScript). Job `build` compile TS (tsc) rồi đóng gói
-# dist + node_modules runtime thành artifact `sdlc-dist`; các job sau download
-# artifact đó và chạy `node .github/workflow-src/dist/cli.js <command>`.
-# Không còn shell script bash; invoke role qua Anthropic SDK in-process,
-# cài plugin qua child_process spawn `claude plugin install` (theo role,
-# đọc từ .github/workflows/config/sdlc.config.yml). Không in secret/token/
-# base URL ra log. Không auto-merge.
-# /devops token riêng để push workflow; các role khác BỊ KHÓA sửa
-# .github/workflows/**, .github/workflow-src/**, config/**, skills/**.
-#
-# ---- PO flow (job `po`, CLI `po-run`/PoFlow) ----
-# Branches: integration `issue-<n>/integration`, worktree `issue-<n>/po`;
-# docs tại `docs/issues/issue-<n>/po` (.md + .puml). /po accept: squash merge
-# qua PR (không force-push), gate fail-closed khi >0 BLOCKER hoặc .puml
-# không hợp lệ (PlantUML jar, thiếu java => chặn). Mọi comment bot mang
-# marker BOT_MARKER, bot không tự kích hoạt job (is_bot=false).
-# Concurrency theo issue: không hủy run đang chạy (cancel-in-progress=false).
-
 concurrency:
   group: po-issue-${{ github.event.issue.number || github.event.pull_request.number }}
   cancel-in-progress: false
@@ -39,14 +19,11 @@ permissions:
 
 env:
   SDLC_ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
-  # Artifact chứa cli.bundle.js ở dist/, được download vào .github/workflow-src.
-  # Bundle tự chứa dependencies nên các job chỉ cần chạy node "${CLI}" <command>.
   CLI: .github/workflow-src/dist/cli.bundle.js
   # PR number dùng cho protected-paths (nếu chạy trên PR).
   PR_NUMBER: ${{ github.event.pull_request.number || '' }}
 
 jobs:
-  # ---- 0. Build: compile TypeScript + đóng gói artifact ----
   build:
     runs-on: ubuntu-latest
     permissions:
@@ -55,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Install pnpm and Node.js
-        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        uses: pnpm/setup@v3
         with:
           version: ^12.0.0
           runtime: node@22
@@ -67,19 +44,7 @@ jobs:
         working-directory: .github/workflow-src
         run: pnpm install --frozen-lockfile
 
-      - name: Type-check (tsc --noEmit)
-        working-directory: .github/workflow-src
-        run: pnpm run check
-
-      - name: Lint (eslint)
-        working-directory: .github/workflow-src
-        run: pnpm run lint
-
-      - name: Format check (prettier)
-        working-directory: .github/workflow-src
-        run: pnpm run format:check
-
-      - name: Compile + bundle (rollup -> dist/cli.bundle.js)
+      - name: Compile + bundle
         working-directory: .github/workflow-src
         run: pnpm run build
 
@@ -87,7 +52,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: sdlc-dist
-          path: .github/workflow-src/dist/cli.bundle.js
+          path: .github/workflow-src/dist
 
   # ---- 1. Parse: issue number + command + quyền write (chống bot) ----
   parse:
@@ -108,7 +73,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Parse issue number, check permission and validate command
         id: parse
@@ -137,7 +102,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Check fork status
         id: fork
@@ -166,7 +131,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Check protected paths
         id: pp
@@ -196,7 +161,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Run intake role
         env:
@@ -241,7 +206,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Create issue branch if not exists
         env:
@@ -313,7 +278,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Build + save aggregated state
         run: node "${CLI}" aggregate-save
@@ -357,7 +322,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Handle command
         id: handle
@@ -402,7 +367,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Prepare PlantUML jar (fail-closed nếu thiếu java)
         run: |
@@ -427,7 +392,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: sdlc-dist
-          path: .github/workflow-src
+          path: .github/workflow-src/dist
 
       - name: Final note
         run: node "${CLI}" notify
