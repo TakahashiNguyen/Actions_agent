@@ -1,6 +1,5 @@
 **/node_modules
-**/dist
-!.github/workflow-src/dist/**
+dist/*
 **/.runtime
 **/coverage
 **/__pycache__
