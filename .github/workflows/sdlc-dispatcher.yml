@@ -24,36 +24,6 @@ env:
   PR_NUMBER: ${{ github.event.pull_request.number || '' }}
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Install pnpm and Node.js
-        uses: pnpm/setup@v3
-        with:
-          version: ^12.0.0
-          runtime: node@22
-          cache: true
-          cache-dependency-path: |
-            .github/workflow-src/pnpm-lock.yaml
-
-      - name: Install dependencies (pnpm install, lockfile)
-        working-directory: .github/workflow-src
-        run: pnpm install --frozen-lockfile
-
-      - name: Compile + bundle
-        working-directory: .github/workflow-src
-        run: pnpm run build
-
-      - name: Upload CLI bundle artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
-
   # ---- 1. Parse: issue number + command + quyền write (chống bot) ----
   parse:
     needs: [build]
@@ -70,10 +40,6 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Parse issue number, check permission and validate command
         id: parse
@@ -99,10 +65,6 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Check fork status
         id: fork
@@ -128,10 +90,6 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Check protected paths
         id: pp
@@ -158,10 +116,6 @@ jobs:
       # Checkout repo để có .github/config/sdlc.config.yml (bundle chỉ chứa cli.bundle.js)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Run intake role
         env:
@@ -203,10 +157,6 @@ jobs:
       # Checkout repo để có .github/config/sdlc.config.yml (bundle chỉ chứa cli.bundle.js)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Create issue branch if not exists
         env:
@@ -262,7 +212,7 @@ jobs:
 
   # ---- 6. Aggregate: build + save state (chỉ aggregate viết state) ----
   aggregate:
-    needs: [parse, check-fork, solutions, build]
+    needs: [parse, check-fork, solutions]
     if: ${{ !cancelled() && (needs.solutions.result == 'success' || needs.solutions.result == 'failure') }}
     runs-on: ubuntu-latest
     permissions:
@@ -275,17 +225,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Build + save aggregated state
         run: node "${CLI}" aggregate-save
 
   # ---- 7. Dispatch: /po../qa, /auto, /choose, /combine, /new, /help ----
   dispatch:
-    needs: [parse, check-fork, aggregate, build]
+    needs: [parse, check-fork, aggregate]
     if: >-
       ${{
         !cancelled() &&
@@ -319,10 +265,6 @@ jobs:
       # Checkout repo để có .github/config/sdlc.config.yml cho các role
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Handle command
         id: handle
@@ -332,7 +274,7 @@ jobs:
 
   # ---- 7b. PO flow: /po (feedback) + /po accept — job độc lập, PoFlow tự phân loại ----
   po:
-    needs: [parse, check-fork, build]
+    needs: [parse, check-fork]
     if: >-
       ${{
         github.event_name == 'issue_comment' &&
@@ -364,19 +306,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
-      - name: Prepare PlantUML jar (fail-closed nếu thiếu java)
+      - name: Ensure node_modules
+        working-directory: .github/workflow-src
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare PlantUML jar (node-plantuml vendor)
         run: |
-          if command -v java >/dev/null 2>&1; then
-            curl -fL -o "$RUNNER_TEMP/plantuml.jar" https://releases.plantuml.com/plantuml.jar
-            echo "PLANTUML_JAR=$RUNNER_TEMP/plantuml.jar" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Không có java trên runner — gate /po accept sẽ fail-closed (chặn merge, comment gate)."
-          fi
+          echo "PLANTUML_JAR=node_modules/.pnpm/node-plantuml@0.9.0/node_modules/node-plantuml/vendor/plantuml.jar" >> "$GITHUB_ENV"
 
       - name: Run PO flow (PoFlow tự phân loại accept/feedback/bỏ qua)
         run: node "${CLI}" po-run
@@ -389,10 +326,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: sdlc-dist
-          path: .github/workflow-src/dist
 
       - name: Final note
         run: node "${CLI}" notify
